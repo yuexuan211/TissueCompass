@@ -136,8 +136,6 @@ def process_gsm(gsm_path, task_id):
 
         membrane = tif.pages[0].asarray()
 
-    print("DAPI shape:", dapi.shape)
-
     # -----------------------------------------------------
     # ENHANCE MEMBRANE
     # -----------------------------------------------------
@@ -159,16 +157,12 @@ def process_gsm(gsm_path, task_id):
     # -----------------------------------------------------
     coords = generate_tile_coords(dapi.shape, crop_size=CROP_SIZE, overlap=OVERLAP)
 
-    print(f"Total tiles: {len(coords)}")
-
     # -----------------------------------------------------
     # SPLIT INTO 50 JOBS
     # -----------------------------------------------------
     split_coords = np.array_split(coords, N_JOBS)
 
     my_tiles = split_coords[task_id]
-
-    print(f"My tiles: {len(my_tiles)}")
 
     # -----------------------------------------------------
     # PROCESS ONLY MY TILES
@@ -186,8 +180,6 @@ def process_gsm(gsm_path, task_id):
         imwrite(dapi_out / dapi_name, dapi_crop.astype(np.float32))
 
         imwrite(mem_out / mem_name, mem_crop.astype(np.float32))
-
-    print("Finished task")
 
 
 # =========================================================
