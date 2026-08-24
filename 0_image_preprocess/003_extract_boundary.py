@@ -7,6 +7,7 @@ import pandas as pd
 from pathlib import Path
 from skimage.measure import find_contours
 import tifffile as tiff
+import warnings
 warnings.filterwarnings("ignore", category=UserWarning)
 
 # =========================================================
