@@ -1,6 +1,9 @@
+#!/usr/bin/env python
 import os
 import sys
 import re
+import warnings
+
 import numpy as np
 import pandas as pd
 import tifffile as tiff
@@ -18,11 +21,12 @@ from deepcell_toolbox.processing import (
     histogram_normalization,
     percentile_threshold,
 )
+
 warnings.filterwarnings("ignore", category=UserWarning)
+
 # =========================================================
 # SETTINGS
 # =========================================================
-
 ROOT_DIR = "/path/to/your/tiled_images"
 
 N_JOBS = 100
@@ -30,80 +34,8 @@ N_JOBS = 100
 MODEL_PATH = "/path/to/your/mesmer/models"
 
 # =========================================================
-# COLLECT ALL TILES
+# MESMER OUTPUT FORMAT
 # =========================================================
-
-all_tiles = []
-
-for gsm in os.listdir(ROOT_DIR):
-
-    gsm_path = os.path.join(ROOT_DIR, gsm)
-
-    if not gsm.startswith("GSM") or not os.path.isdir(gsm_path):
-        continue
-
-    dapi_dir = os.path.join(
-        gsm_path,
-        "boost_dapi_tile",
-    )
-
-    mem_dir = os.path.join(
-        gsm_path,
-        "boost_membrane_tile",
-    )
-
-    if not (os.path.isdir(dapi_dir) and os.path.isdir(mem_dir)):
-        continue
-
-    for fname in os.listdir(dapi_dir):
-
-        if fname.endswith(".tif"):
-
-            all_tiles.append(
-                (
-                    gsm,
-                    fname,
-                )
-            )
-
-
-all_tiles = sorted(all_tiles)
-
-
-if len(all_tiles) == 0:
-
-    print("No tiles found. Exiting.")
-
-    sys.exit(0)
-
-# =========================================================
-# JOB SPLIT
-# =========================================================
-
-if len(sys.argv) < 2:
-
-    print("Missing array index")
-
-    sys.exit(1)
-
-
-job_idx = int(sys.argv[1]) - 1
-
-
-tiles = all_tiles[job_idx::N_JOBS]
-
-
-if len(tiles) == 0:
-
-    print(f"[EXIT] No tiles for job {job_idx + 1}")
-
-    sys.exit(0)
-
-
-# =========================================================
-# MESMER SETUP
-# =========================================================
-
 def format_output_mesmer(output_list):
 
     return {
@@ -117,7 +49,9 @@ def format_output_mesmer(output_list):
         ],
     }
 
-
+# =========================================================
+# MESMER POSTPROCESSING
+# =========================================================
 def mesmer_postprocess(
     model_output,
     compartment="whole-cell",
@@ -147,12 +81,16 @@ def mesmer_postprocess(
 
     else:
 
-        raise ValueError("Invalid compartment")
+        raise ValueError(f"Invalid compartment: {compartment}")
 
-
+# =========================================================
+# LOCAL MESMER CLASS
+# =========================================================
 class LocalMesmer(Application):
 
     def __init__(self, model_path):
+
+        print("[INFO] Loading Mesmer model...")
 
         model = tf.keras.models.load_model(model_path)
 
@@ -165,25 +103,18 @@ class LocalMesmer(Application):
             format_model_output_fn=format_output_mesmer,
         )
 
-
-model = LocalMesmer(MODEL_PATH)
-
-# =========================================================
-# QUEUE
-# =========================================================
-q = Queue(maxsize=8)
+        print("[INFO] Mesmer model loaded")
 
 # =========================================================
-# MATCH MEMBRANE TILE
+# FIND MATCHING MEMBRANE TILE
 # =========================================================
-
 def find_matching_membrane(
-    gsm,
+    gsm_path,
     dapi_fname,
 ):
 
     mem_dir = os.path.join(
-        gsm,
+        gsm_path,
         "boost_membrane_tile",
     )
 
@@ -212,7 +143,6 @@ def find_matching_membrane(
 # =========================================================
 # CELL FEATURES
 # =========================================================
-
 def extract_cell_features(
     seg_cells,
 ):
@@ -255,7 +185,6 @@ def extract_cell_features(
 # =========================================================
 # NUCLEUS FEATURES
 # =========================================================
-
 def extract_nucleus_features(
     seg_nuc,
 ):
@@ -298,12 +227,18 @@ def extract_nucleus_features(
 # =========================================================
 # PRODUCER
 # =========================================================
-
-def producer(tile_list):
+def producer(
+    tile_list,
+    q,
+):
 
     for gsm, fname in tile_list:
 
         try:
+
+            # -------------------------------------------------
+            # FILE PATHS
+            # -------------------------------------------------
 
             dapi_path = os.path.join(
                 gsm,
@@ -316,9 +251,11 @@ def producer(tile_list):
                 fname,
             )
 
+            print(f"[LOAD] {gsm}/{fname}")
+
             if mem_path is None:
 
-                print(f"[ERROR] " f"No membrane match for " f"{gsm}/{fname}")
+                print(f"[ERROR] No membrane match " f"for {gsm}/{fname}")
 
                 continue
 
@@ -356,6 +293,13 @@ def producer(tile_list):
                 axis=-1,
             )
 
+            # Shape:
+            #
+            # (height, width, 2)
+            #
+            # channel 0 = DAPI
+            # channel 1 = membrane
+
             # -------------------------------------------------
             # ADD BATCH DIMENSION
             # -------------------------------------------------
@@ -364,6 +308,10 @@ def producer(tile_list):
                 img,
                 0,
             )
+
+            # Shape:
+            #
+            # (1, height, width, 2)
 
             # -------------------------------------------------
             # MESMER PREPROCESSING
@@ -379,11 +327,14 @@ def producer(tile_list):
                 kernel_size=128,
             )
 
-            # Remove batch dimension
+            # -------------------------------------------------
+            # REMOVE BATCH DIMENSION
+            # -------------------------------------------------
+
             img = img[0]
 
             # -------------------------------------------------
-            # PUT INTO QUEUE
+            # PUT IMAGE INTO QUEUE
             # -------------------------------------------------
 
             q.put(
@@ -398,26 +349,19 @@ def producer(tile_list):
 
             print(f"[ERROR LOAD] " f"{gsm}/{fname}: {e}")
 
-    # ---------------------------------------------------------
-    # SIGNAL THAT PRODUCER IS FINISHED
-    # ---------------------------------------------------------
-
     q.put(None)
-
 
 # =========================================================
 # CONSUMER
 # =========================================================
-
-def consumer():
+def consumer(
+    q,
+    model,
+):
 
     while True:
 
         item = q.get()
-
-        # -----------------------------------------------------
-        # PRODUCER FINISHED
-        # -----------------------------------------------------
 
         if item is None:
 
@@ -444,10 +388,6 @@ def consumer():
             exist_ok=True,
         )
 
-        # -----------------------------------------------------
-        # OUTPUT FILES
-        # -----------------------------------------------------
-
         cells_tif = os.path.join(
             out_dir,
             f"{base}_cells.tif",
@@ -468,10 +408,6 @@ def consumer():
             f"{base}_nuclei.parquet",
         )
 
-        # -----------------------------------------------------
-        # SKIP IF BOTH RESULTS ALREADY EXIST
-        # -----------------------------------------------------
-
         if os.path.exists(cells_parquet) and os.path.exists(nuclei_parquet):
 
             print(f"[SKIP] exists " f"{gsm}/{base}")
@@ -481,10 +417,6 @@ def consumer():
         print(f"[MODEL] " f"{gsm}/{fname}")
 
         try:
-
-            # =================================================
-            # WHOLE-CELL SEGMENTATION
-            # =================================================
 
             seg_cells = model._predict_segmentation(
                 np.expand_dims(
@@ -506,10 +438,6 @@ def consumer():
                     },
                 },
             )[0].squeeze()
-
-            # =================================================
-            # NUCLEAR SEGMENTATION
-            # =================================================
 
             seg_nuc = model._predict_segmentation(
                 np.expand_dims(
@@ -543,11 +471,11 @@ def consumer():
                     seg_cells.astype("uint16"),
                 )
 
-                print(f"[SAVE] " f"cells: " f"{np.max(seg_cells)}")
+                print(f"[SAVE] cells: " f"{np.max(seg_cells)}")
 
             else:
 
-                print(f"[INFO] " f"No cells detected")
+                print("[INFO] " "No cells detected")
 
             # =================================================
             # SAVE NUCLEAR MASK
@@ -560,15 +488,11 @@ def consumer():
                     seg_nuc.astype("uint16"),
                 )
 
-                print(f"[SAVE] " f"nuclei: " f"{np.max(seg_nuc)}")
+                print(f"[SAVE] nuclei: " f"{np.max(seg_nuc)}")
 
             else:
 
-                print(f"[INFO] " f"No nuclei detected")
-
-            # =================================================
-            # CELL FEATURES
-            # =================================================
+                print("[INFO] " "No nuclei detected")
 
             cell_df = extract_cell_features(seg_cells)
 
@@ -576,10 +500,6 @@ def consumer():
                 cells_parquet,
                 index=False,
             )
-
-            # =================================================
-            # NUCLEUS FEATURES
-            # =================================================
 
             nucleus_df = extract_nucleus_features(seg_nuc)
 
@@ -604,14 +524,129 @@ def consumer():
 
             traceback.print_exc()
 
+# =========================================================
+# MAIN
+# =========================================================
+def main():
+
+    # =====================================================
+    # CHECK ARRAY INDEX
+    # =====================================================
+
+    if len(sys.argv) < 2:
+
+        print("Missing array index")
+
+        sys.exit(1)
+
+    job_idx = int(sys.argv[1]) - 1
+
+    # =====================================================
+    # COLLECT ALL TILES
+    # =====================================================
+
+    all_tiles = []
+
+    for gsm in os.listdir(ROOT_DIR):
+
+        gsm_path = os.path.join(
+            ROOT_DIR,
+            gsm,
+        )
+
+        if not gsm.startswith("GSM") or not os.path.isdir(gsm_path):
+
+            continue
+
+        dapi_dir = os.path.join(
+            gsm_path,
+            "boost_dapi_tile",
+        )
+
+        mem_dir = os.path.join(
+            gsm_path,
+            "boost_membrane_tile",
+        )
+
+        if not (os.path.isdir(dapi_dir) and os.path.isdir(mem_dir)):
+
+            continue
+
+        for fname in os.listdir(dapi_dir):
+
+            if fname.endswith(".tif"):
+
+                all_tiles.append(
+                    (
+                        gsm_path,
+                        fname,
+                    )
+                )
+
+    all_tiles = sorted(all_tiles)
+
+    # =====================================================
+    # CHECK TILES
+    # =====================================================
+
+    if len(all_tiles) == 0:
+
+        print("No tiles found. Exiting.")
+
+        sys.exit(0)
+
+    # =====================================================
+    # JOB SPLIT
+    # =====================================================
+
+    tiles = all_tiles[job_idx::N_JOBS]
+
+    if len(tiles) == 0:
+
+        print(f"[EXIT] No tiles for " f"job {job_idx + 1}")
+
+        sys.exit(0)
+
+    # =====================================================
+    # LOAD MESMER
+    # =====================================================
+
+    model = LocalMesmer(MODEL_PATH)
+
+    # =====================================================
+    # CREATE QUEUE
+    # =====================================================
+
+    q = Queue(maxsize=8)
+
+    # =====================================================
+    # START PRODUCER THREAD
+    # =====================================================
+
+    producer_thread = Thread(
+        target=producer,
+        args=(
+            tiles,
+            q,
+        ),
+    )
+
+    producer_thread.start()
+
+    # =====================================================
+    # RUN CONSUMER
+    # =====================================================
+
+    consumer(
+        q,
+        model,
+    )
+
+    producer_thread.join()
 
 # =========================================================
-# RUN
+# ENTRY POINT
 # =========================================================
+if __name__ == "__main__":
 
-producer_thread = Thread(
-    target=producer,
-    args=(tiles,),
-)
-producer_thread.start()
-consumer()
+    main()

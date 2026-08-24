@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-
 import numpy as np
 import os
 import sys
 from pathlib import Path
 from tifffile import imwrite, TiffFile
 import warnings
-
 warnings.filterwarnings("ignore", category=UserWarning)
 
 # =========================================================
