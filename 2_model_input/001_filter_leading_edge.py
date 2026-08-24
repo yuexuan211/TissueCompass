@@ -10,7 +10,7 @@ warnings.filterwarnings("ignore", category=UserWarning)
 # =========================================================
 # SETTINGS
 # =========================================================
-ROOT_DIR = Path("/path/to/your/transcripts/parquet")
+ROOT_DIR = Path("/path/to/your/transcripts.parquet")
 GENE_FILE = "leading.txt"
 
 # =========================================================
@@ -24,9 +24,7 @@ def main():
     # =====================================================
 
     if len(sys.argv) < 2:
-
         raise ValueError("Usage: python filter.py <LSB_JOBINDEX>")
-
     job_idx = int(sys.argv[1]) - 1
 
     # =====================================================
@@ -67,7 +65,6 @@ def main():
     # =====================================================
 
     transcripts = pq.read_table(transcripts_path).to_pandas()
-
     gene_path = Path(GENE_FILE)
 
     if not gene_path.exists():
