@@ -3,34 +3,27 @@ import os
 import sys
 import re
 import warnings
-
+import traceback
 import numpy as np
 import pandas as pd
 import tifffile as tiff
-
 from queue import Queue
 from threading import Thread
-
 import tensorflow as tf
-
 from skimage.measure import regionprops
-
 from deepcell.applications import Application
 from deepcell_toolbox.deep_watershed import deep_watershed
 from deepcell_toolbox.processing import (
     histogram_normalization,
     percentile_threshold,
 )
-
 warnings.filterwarnings("ignore", category=UserWarning)
 
 # =========================================================
 # SETTINGS
 # =========================================================
 ROOT_DIR = "/path/to/your/tiled_images"
-
 N_JOBS = 100
-
 MODEL_PATH = "/path/to/your/mesmer/models"
 
 # =========================================================
@@ -66,21 +59,18 @@ def mesmer_postprocess(
         nuclear_kwargs = {}
 
     if compartment == "whole-cell":
-
         return deep_watershed(
             model_output["whole-cell"],
             **whole_cell_kwargs,
         )
 
     elif compartment == "nuclear":
-
         return deep_watershed(
             model_output["nuclear"],
             **nuclear_kwargs,
         )
 
     else:
-
         raise ValueError(f"Invalid compartment: {compartment}")
 
 # =========================================================
@@ -89,11 +79,7 @@ def mesmer_postprocess(
 class LocalMesmer(Application):
 
     def __init__(self, model_path):
-
-        print("[INFO] Loading Mesmer model...")
-
         model = tf.keras.models.load_model(model_path)
-
         super().__init__(
             model=model,
             model_image_shape=model.input_shape[1:],
@@ -103,7 +89,6 @@ class LocalMesmer(Application):
             format_model_output_fn=format_output_mesmer,
         )
 
-        print("[INFO] Mesmer model loaded")
 
 # =========================================================
 # FIND MATCHING MEMBRANE TILE
@@ -124,20 +109,16 @@ def find_matching_membrane(
     )
 
     if match is None:
-
         return None
 
     key = match.group(0)
 
     for fname in os.listdir(mem_dir):
-
         if key in fname:
-
             return os.path.join(
                 mem_dir,
                 fname,
             )
-
     return None
 
 # =========================================================
@@ -150,17 +131,11 @@ def extract_cell_features(
     rows = []
 
     for p in regionprops(seg_cells):
-
         cy, cx = p.centroid
-
         if p.minor_axis_length > 0:
-
             axis_ratio = p.major_axis_length / p.minor_axis_length
-
         else:
-
             axis_ratio = np.nan
-
         rows.append(
             {
                 "cell_id": p.label,
@@ -192,17 +167,11 @@ def extract_nucleus_features(
     rows = []
 
     for p in regionprops(seg_nuc):
-
         cy, cx = p.centroid
-
         if p.minor_axis_length > 0:
-
             axis_ratio = p.major_axis_length / p.minor_axis_length
-
         else:
-
             axis_ratio = np.nan
-
         rows.append(
             {
                 "nucleus_id": p.label,
@@ -233,13 +202,7 @@ def producer(
 ):
 
     for gsm, fname in tile_list:
-
         try:
-
-            # -------------------------------------------------
-            # FILE PATHS
-            # -------------------------------------------------
-
             dapi_path = os.path.join(
                 gsm,
                 "boost_dapi_tile",
@@ -251,34 +214,17 @@ def producer(
                 fname,
             )
 
-            print(f"[LOAD] {gsm}/{fname}")
-
             if mem_path is None:
 
                 print(f"[ERROR] No membrane match " f"for {gsm}/{fname}")
 
                 continue
 
-            # -------------------------------------------------
-            # LOAD DAPI
-            # -------------------------------------------------
-
             dapi = tiff.imread(dapi_path).squeeze().astype("float32")
-
-            # -------------------------------------------------
-            # LOAD MEMBRANE
-            # -------------------------------------------------
-
             mem = tiff.imread(mem_path).squeeze().astype("float32")
 
-            # -------------------------------------------------
-            # CHECK EMPTY IMAGE
-            # -------------------------------------------------
-
             if np.max(dapi) == 0 or np.max(mem) == 0:
-
                 print(f"[SKIP] empty " f"{gsm}/{fname}")
-
                 continue
 
             # -------------------------------------------------
@@ -293,13 +239,6 @@ def producer(
                 axis=-1,
             )
 
-            # Shape:
-            #
-            # (height, width, 2)
-            #
-            # channel 0 = DAPI
-            # channel 1 = membrane
-
             # -------------------------------------------------
             # ADD BATCH DIMENSION
             # -------------------------------------------------
@@ -308,10 +247,6 @@ def producer(
                 img,
                 0,
             )
-
-            # Shape:
-            #
-            # (1, height, width, 2)
 
             # -------------------------------------------------
             # MESMER PREPROCESSING
@@ -336,7 +271,6 @@ def producer(
             # -------------------------------------------------
             # PUT IMAGE INTO QUEUE
             # -------------------------------------------------
-
             q.put(
                 (
                     gsm,
@@ -346,7 +280,6 @@ def producer(
             )
 
         except Exception as e:
-
             print(f"[ERROR LOAD] " f"{gsm}/{fname}: {e}")
 
     q.put(None)
@@ -360,19 +293,14 @@ def consumer(
 ):
 
     while True:
-
         item = q.get()
-
         if item is None:
-
             break
-
         gsm, fname, img = item
 
         # -----------------------------------------------------
         # OUTPUT DIRECTORY
         # -----------------------------------------------------
-
         base = fname.replace(
             ".tif",
             "",
@@ -409,12 +337,8 @@ def consumer(
         )
 
         if os.path.exists(cells_parquet) and os.path.exists(nuclei_parquet):
-
             print(f"[SKIP] exists " f"{gsm}/{base}")
-
             continue
-
-        print(f"[MODEL] " f"{gsm}/{fname}")
 
         try:
 
@@ -465,16 +389,13 @@ def consumer(
             # =================================================
 
             if np.max(seg_cells) > 0:
-
                 tiff.imwrite(
                     cells_tif,
                     seg_cells.astype("uint16"),
                 )
-
                 print(f"[SAVE] cells: " f"{np.max(seg_cells)}")
 
             else:
-
                 print("[INFO] " "No cells detected")
 
             # =================================================
@@ -482,16 +403,13 @@ def consumer(
             # =================================================
 
             if np.max(seg_nuc) > 0:
-
                 tiff.imwrite(
                     nuclei_tif,
                     seg_nuc.astype("uint16"),
                 )
-
                 print(f"[SAVE] nuclei: " f"{np.max(seg_nuc)}")
 
             else:
-
                 print("[INFO] " "No nuclei detected")
 
             cell_df = extract_cell_features(seg_cells)
@@ -513,25 +431,16 @@ def consumer(
             # =================================================
 
             n_cells = len(cell_df)
-
             n_nuclei = len(nucleus_df)
 
         except Exception as e:
-
-            import traceback
-
             print(f"[ERROR MODEL] " f"{gsm}/{fname}")
-
             traceback.print_exc()
 
 # =========================================================
 # MAIN
 # =========================================================
 def main():
-
-    # =====================================================
-    # CHECK ARRAY INDEX
-    # =====================================================
 
     if len(sys.argv) < 2:
 
@@ -540,10 +449,6 @@ def main():
         sys.exit(1)
 
     job_idx = int(sys.argv[1]) - 1
-
-    # =====================================================
-    # COLLECT ALL TILES
-    # =====================================================
 
     all_tiles = []
 
@@ -555,7 +460,6 @@ def main():
         )
 
         if not gsm.startswith("GSM") or not os.path.isdir(gsm_path):
-
             continue
 
         dapi_dir = os.path.join(
@@ -569,13 +473,10 @@ def main():
         )
 
         if not (os.path.isdir(dapi_dir) and os.path.isdir(mem_dir)):
-
             continue
 
         for fname in os.listdir(dapi_dir):
-
             if fname.endswith(".tif"):
-
                 all_tiles.append(
                     (
                         gsm_path,
@@ -648,5 +549,4 @@ def main():
 # ENTRY POINT
 # =========================================================
 if __name__ == "__main__":
-
     main()
