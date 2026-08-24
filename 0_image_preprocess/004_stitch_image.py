@@ -12,7 +12,7 @@ warnings.filterwarnings("ignore", category=UserWarning)
 # =========================================================
 # SETTINGS
 # =========================================================
-ROOT_DIR = "/path/to/your/mesmer_results"
+ROOT_DIR = "/path/to/your/data"
 TILE_SIZE = 1024
 OVERLAP = 100
 MARGIN = OVERLAP // 2
@@ -483,7 +483,8 @@ def main():
         print(f"[EXIT] No GSM for " f"job {job_idx + 1}")
         return
 
-    gsm = gsms[job_idx]
+    gsm_name = gsms[job_idx]
+    gsm = Path(ROOT_DIR) / gsm_name
 
     # =====================================================
     # PROCESS GSM
