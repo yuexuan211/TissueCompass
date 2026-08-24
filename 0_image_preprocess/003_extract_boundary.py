@@ -43,10 +43,7 @@ def extract_boundaries_dict(seg):
             continue
 
         c = max(contours, key=len)
-
-        # find_contours returns (row, col) = (y, x)
         boundary = [(float(x), float(y)) for y, x in c]
-
         boundary_dict[int(lab)] = boundary
 
     return boundary_dict

@@ -18,7 +18,7 @@ warnings.filterwarnings("ignore", category=UserWarning)
 PIXEL_SIZE = 0.2125
 TILE_SIZE = 1000
 CHUNK_SIZE = 1_000_000
-ROOT_DIR = "/path/to/your/transcripts_data"
+ROOT_DIR = "/path/to/your/data"
 OUT_DIR_NAME = "tile_counts"
 N_SPLITS = 50
 
@@ -144,7 +144,7 @@ def process_gsm(
 
     seg_path = os.path.join(
         gsm_dir,
-        "stitched.parquet",
+        "stitched_cells.parquet",
     )
 
     if not os.path.exists(seg_path):

@@ -11,7 +11,7 @@ warnings.filterwarnings("ignore", category=UserWarning)
 # =========================================================
 # SETTINGS
 # =========================================================
-ROOT = "/path/to/your/tile_counts"
+ROOT = "/path/to/your/data"
 
 
 # =========================================================
