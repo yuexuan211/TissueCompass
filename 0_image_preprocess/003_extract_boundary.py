@@ -97,7 +97,7 @@ def process_tile(
         "",
     )
 
-    cell_path = res_dir / cell_file
+    cell_path = res_dir / f"{prefix}_cells.tif"
     nucleus_path = res_dir / f"{prefix}_nuclei.tif"
     cell_boundary_path = res_dir / f"{prefix}_cell_boundaries.parquet"
     nucleus_boundary_path = res_dir / f"{prefix}_nucleus_boundaries.parquet"
