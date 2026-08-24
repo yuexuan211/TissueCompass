@@ -95,7 +95,7 @@ def stitch_cells(
             print(f"[ERROR CELL LOAD] " f"{prefix}: {e}")
 
     if len(centroid_list) == 0:
-        print("❌ No valid cell tiles")
+        print("No valid cell tiles")
         return None
 
     # =====================================================
@@ -302,7 +302,7 @@ def stitch_nuclei(
     after = len(nuclei)
 
     if len(nuclei) == 0:
-        print("❌ No valid nuclei")
+        print("No valid nuclei")
         return None
 
     # =====================================================
@@ -365,7 +365,7 @@ def process_gsm(gsm):
     nucleus_out_path = Path(gsm) / "stitched_nuclei.parquet"
 
     if not res_dir.exists():
-        print("❌ mesmer_results not found")
+        print("mesmer_results not found")
         return
 
     # =====================================================
@@ -373,7 +373,7 @@ def process_gsm(gsm):
     # =====================================================
 
     if cell_out_path.exists() and nucleus_out_path.exists():
-        print("⏭️ already stitched, skipping")
+        print("already stitched, skipping")
         return
 
     # =====================================================
@@ -395,7 +395,7 @@ def process_gsm(gsm):
             cell_files,
         )
     else:
-        print("⚠️ No cell files found")
+        print("No cell files found")
 
     # =====================================================
     # STITCH NUCLEI
@@ -409,7 +409,7 @@ def process_gsm(gsm):
             nucleus_files,
         )
     else:
-        print("⚠️ No nucleus files found")
+        print("No nucleus files found")
 
     # =====================================================
     # SAVE CELLS
@@ -420,7 +420,7 @@ def process_gsm(gsm):
             cell_out_path,
             index=False,
         )
-        print(f"✅ Saved cells: " f"{cell_out_path}")
+        print(f"Saved cells: " f"{cell_out_path}")
 
     # =====================================================
     # SAVE NUCLEI
@@ -431,7 +431,7 @@ def process_gsm(gsm):
             nucleus_out_path,
             index=False,
         )
-        print(f"✅ Saved nuclei: " f"{nucleus_out_path}")
+        print(f"Saved nuclei: " f"{nucleus_out_path}")
 
     # =====================================================
     # SUMMARY
@@ -462,11 +462,11 @@ def main():
     )
 
     if len(gsms) == 0:
-        print("❌ No GSM folders found")
+        print("No GSM folders found")
         return
 
     if len(sys.argv) < 2:
-        print("❌ Missing job index argument")
+        print("Missing job index argument")
         print("Usage: " "python stitch.py <job_index>")
         sys.exit(1)
 
@@ -476,7 +476,7 @@ def main():
     # CHECK JOB RANGE
     # =====================================================
     if job_idx < 0:
-        print("❌ Invalid job index")
+        print("Invalid job index")
         sys.exit(1)
 
     if job_idx >= len(gsms):
