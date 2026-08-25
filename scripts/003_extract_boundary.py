@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 
 import argparse
-import traceback
 import warnings
 from pathlib import Path
 import numpy as np
@@ -27,138 +26,298 @@ def extract_boundaries_dict(seg):
             continue
 
         c = max(contours, key=len)
-        boundary = [(float(x), float(y)) for y, x in c]
-        boundary_dict[int(lab)] = boundary
+        boundary_dict[int(lab)] = [
+            (float(x), float(y)) for y, x in c
+        ]
 
     return boundary_dict
 
 # =========================================================
 # PROCESS ONE TILE
 # =========================================================
-def process_tile(gsm_dir, cell_file):
-    res_dir = gsm_dir / "mesmer_results"
-    prefix = cell_file.name.replace("_cells.tif", "")
+def process_tile(dataset_path, cell_file):
+    res_dir = dataset_path / "mesmer_results"
+
+    prefix = cell_file.name.replace(
+        "_cells.tif",
+        "",
+    )
+
     cell_path = res_dir / cell_file.name
     nucleus_path = res_dir / f"{prefix}_nuclei.tif"
-    cell_boundary_path = res_dir / f"{prefix}_cell_boundaries.parquet"
-    nucleus_boundary_path = res_dir / f"{prefix}_nucleus_boundaries.parquet"
+    cell_boundary_path = (
+        res_dir / f"{prefix}_cell_boundaries.parquet"
+    )
+    nucleus_boundary_path = (
+        res_dir / f"{prefix}_nucleus_boundaries.parquet"
+    )
 
     if not cell_path.exists():
-        raise FileNotFoundError(f"Missing cell segmentation: {cell_path}")
+        raise FileNotFoundError(
+            f"Missing cell segmentation: {cell_path}"
+        )
+
     if not nucleus_path.exists():
-        raise FileNotFoundError(f"Missing nucleus segmentation: {nucleus_path}")
-    if cell_boundary_path.exists() and nucleus_boundary_path.exists():
+        raise FileNotFoundError(
+            f"Missing nucleus segmentation: {nucleus_path}"
+        )
+
+    if (
+        cell_boundary_path.exists()
+        and nucleus_boundary_path.exists()
+    ):
         return
 
-    try:
-        seg_cells = tiff.imread(cell_path)
-        seg_nuclei = tiff.imread(nucleus_path)
+    seg_cells = tiff.imread(cell_path)
+    seg_nuclei = tiff.imread(nucleus_path)
 
-        if seg_cells.ndim != 2:
-            seg_cells = np.squeeze(seg_cells)
-        if seg_nuclei.ndim != 2:
-            seg_nuclei = np.squeeze(seg_nuclei)
+    if seg_cells.ndim != 2:
+        seg_cells = np.squeeze(seg_cells)
 
-        if seg_cells.ndim != 2:
-            raise ValueError(f"Cell segmentation is not 2D: {cell_path}, shape={seg_cells.shape}")
-        if seg_nuclei.ndim != 2:
-            raise ValueError(f"Nucleus segmentation is not 2D: {nucleus_path}, shape={seg_nuclei.shape}")
-        if seg_cells.shape != seg_nuclei.shape:
-            raise ValueError(f"Cell/nucleus shape mismatch for {prefix}: {seg_cells.shape} vs {seg_nuclei.shape}")
+    if seg_nuclei.ndim != 2:
+        seg_nuclei = np.squeeze(seg_nuclei)
 
-        cell_boundaries = extract_boundaries_dict(seg_cells)
-        nucleus_boundaries = extract_boundaries_dict(seg_nuclei)
+    if seg_cells.ndim != 2:
+        raise ValueError(
+            f"Cell segmentation is not 2D: "
+            f"{cell_path}, shape={seg_cells.shape}"
+        )
 
-        cell_df = pd.DataFrame([{"cell_id": cell_id, "cell_boundary": boundary} for cell_id, boundary in cell_boundaries.items()])
-        nucleus_df = pd.DataFrame([{"nucleus_id": nucleus_id, "nucleus_boundary": boundary} for nucleus_id, boundary in nucleus_boundaries.items()])
+    if seg_nuclei.ndim != 2:
+        raise ValueError(
+            f"Nucleus segmentation is not 2D: "
+            f"{nucleus_path}, shape={seg_nuclei.shape}"
+        )
 
-        cell_df.to_parquet(cell_boundary_path, index=False)
-        nucleus_df.to_parquet(nucleus_boundary_path, index=False)
+    if seg_cells.shape != seg_nuclei.shape:
+        raise ValueError(
+            f"Cell/nucleus shape mismatch for {prefix}: "
+            f"{seg_cells.shape} vs {seg_nuclei.shape}"
+        )
 
-    except Exception:
-        traceback.print_exc()
-        raise
+    cell_boundaries = extract_boundaries_dict(
+        seg_cells
+    )
+
+    nucleus_boundaries = extract_boundaries_dict(
+        seg_nuclei
+    )
+
+    cell_df = pd.DataFrame([
+        {
+            "cell_id": cell_id,
+            "cell_boundary": boundary,
+        }
+        for cell_id, boundary in cell_boundaries.items()
+    ])
+
+    nucleus_df = pd.DataFrame([
+        {
+            "nucleus_id": nucleus_id,
+            "nucleus_boundary": boundary,
+        }
+        for nucleus_id, boundary in nucleus_boundaries.items()
+    ])
+
+    cell_df.to_parquet(
+        cell_boundary_path,
+        index=False,
+    )
+
+    nucleus_df.to_parquet(
+        nucleus_boundary_path,
+        index=False,
+    )
+
+    if not cell_boundary_path.exists():
+        raise RuntimeError(
+            f"Cell boundary parquet was not created: "
+            f"{cell_boundary_path}"
+        )
+
+    if not nucleus_boundary_path.exists():
+        raise RuntimeError(
+            f"Nucleus boundary parquet was not created: "
+            f"{nucleus_boundary_path}"
+        )
 
 # =========================================================
-# LOAD TSV MANIFEST
+# LOAD MANIFEST
 # =========================================================
 def load_manifest(manifest_path):
     manifest_path = Path(manifest_path)
 
     if not manifest_path.exists():
-        raise FileNotFoundError(f"Manifest not found: {manifest_path}")
+        raise FileNotFoundError(
+            f"Manifest not found: {manifest_path}"
+        )
 
-    manifest = pd.read_csv(manifest_path, sep="\t")
-    required_columns = ["dataset", "path"]
-    missing = [c for c in required_columns if c not in manifest.columns]
+    manifest = pd.read_csv(
+        manifest_path,
+        sep="\t",
+    )
+
+    required_columns = {
+        "sample_id",
+        "path",
+    }
+
+    missing = required_columns - set(
+        manifest.columns
+    )
 
     if missing:
-        raise ValueError(f"Manifest missing required columns: {missing}")
+        raise ValueError(
+            f"Manifest is missing required columns: "
+            f"{sorted(missing)}"
+        )
 
-    manifest = manifest[required_columns].copy()
-    manifest["dataset"] = manifest["dataset"].astype(str).str.strip()
-    manifest["path"] = manifest["path"].astype(str).str.strip()
-    manifest = manifest[(manifest["dataset"] != "") & (manifest["path"] != "") & (manifest["dataset"] != "nan") & (manifest["path"] != "nan")].reset_index(drop=True)
+    manifest = manifest[
+        ["sample_id", "path"]
+    ].copy()
 
-    if len(manifest) == 0:
-        raise ValueError("Manifest contains no valid entries")
+    manifest["sample_id"] = (
+        manifest["sample_id"]
+        .astype(str)
+        .str.strip()
+    )
 
-    if manifest["dataset"].duplicated().any():
-        duplicates = manifest.loc[manifest["dataset"].duplicated(), "dataset"].tolist()
-        raise ValueError(f"Duplicate dataset labels in manifest: {duplicates}")
+    manifest["path"] = (
+        manifest["path"]
+        .astype(str)
+        .str.strip()
+    )
+
+    manifest = manifest[
+        (manifest["sample_id"] != "")
+        & (manifest["path"] != "")
+        & (manifest["sample_id"] != "nan")
+        & (manifest["path"] != "nan")
+    ].reset_index(drop=True)
+
+    if manifest.empty:
+        raise ValueError(
+            "Manifest contains no valid entries"
+        )
+
+    if manifest["sample_id"].duplicated().any():
+        duplicates = manifest.loc[
+            manifest["sample_id"].duplicated(),
+            "sample_id",
+        ].tolist()
+
+        raise ValueError(
+            f"Duplicate sample_id values in manifest: "
+            f"{duplicates}"
+        )
+
+    for path in manifest["path"]:
+        if not Path(path).is_dir():
+            raise FileNotFoundError(
+                f"Dataset directory does not exist: {path}"
+            )
 
     return manifest
 
 # =========================================================
-# MAIN
+# FIND TILES
 # =========================================================
-def main(root_dir, manifest_path, array_index):
-    root_dir = Path(root_dir).resolve()
+def find_tiles_for_dataset(dataset_path):
+    dataset_path = Path(dataset_path)
+    res_dir = dataset_path / "mesmer_results"
 
-    if array_index < 1:
-        raise ValueError("--array_index must be >= 1")
+    if not res_dir.is_dir():
+        raise FileNotFoundError(
+            f"mesmer_results not found: {res_dir}"
+        )
 
-    manifest = load_manifest(manifest_path)
-    job_idx = array_index - 1
-
-    if job_idx >= len(manifest):
-        raise IndexError(f"Array index {array_index} exceeds manifest entries ({len(manifest)})")
-
-    row = manifest.iloc[job_idx]
-    dataset = row["dataset"]
-    gsm_dir = Path(row["path"])
-
-    if not gsm_dir.is_absolute():
-        gsm_dir = root_dir / gsm_dir
-
-    gsm_dir = gsm_dir.resolve()
-
-    if not gsm_dir.exists():
-        raise FileNotFoundError(f"Dataset directory for '{dataset}' does not exist: {gsm_dir}")
-    if not gsm_dir.is_dir():
-        raise NotADirectoryError(f"Dataset path is not a directory: {gsm_dir}")
-
-    res_dir = gsm_dir / "mesmer_results"
-
-    if not res_dir.exists():
-        raise FileNotFoundError(f"mesmer_results not found for '{dataset}': {res_dir}")
-
-    cell_files = sorted(res_dir.glob("*_cells.tif"))
+    cell_files = sorted(
+        res_dir.glob("*_cells.tif")
+    )
 
     if len(cell_files) == 0:
-        raise FileNotFoundError(f"No cell segmentation TIFFs found for '{dataset}' in {res_dir}")
+        raise FileNotFoundError(
+            f"No cell segmentation TIFFs found in: "
+            f"{res_dir}"
+        )
 
-    for cell_file in cell_files:
-        process_tile(gsm_dir, cell_file)
+    return [
+        (dataset_path, cell_file)
+        for cell_file in cell_files
+    ]
+
+# =========================================================
+# MAIN
+# =========================================================
+def main(manifest_path, array_index, n_jobs):
+    if array_index < 1:
+        raise ValueError(
+            "--array_index must be >= 1"
+        )
+
+    if n_jobs < 1:
+        raise ValueError(
+            "--n_jobs must be >= 1"
+        )
+
+    manifest = load_manifest(
+        manifest_path
+    )
+
+    global_job_index = array_index - 1
+    dataset_idx = global_job_index // n_jobs
+    task_idx = global_job_index % n_jobs
+
+    if dataset_idx >= len(manifest):
+        raise IndexError(
+            f"Array index {array_index} maps to dataset "
+            f"index {dataset_idx}, but manifest contains "
+            f"only {len(manifest)} datasets."
+        )
+
+    sample_id = manifest.iloc[
+        dataset_idx
+    ]["sample_id"]
+
+    dataset_path = Path(
+        manifest.iloc[dataset_idx]["path"]
+    )
+
+    if not dataset_path.is_dir():
+        raise FileNotFoundError(
+            f"Dataset path does not exist for "
+            f"'{sample_id}': {dataset_path}"
+        )
+
+    tiles = find_tiles_for_dataset(
+        dataset_path
+    )
+
+    split_tiles = np.array_split(
+        tiles,
+        n_jobs,
+    )
+
+    my_tiles = split_tiles[
+        task_idx
+    ].tolist()
+
+    if len(my_tiles) == 0:
+        return
+
+    for dataset_path, cell_file in my_tiles:
+        process_tile(
+            dataset_path,
+            cell_file,
+        )
 
 # =========================================================
 # ARGUMENT PARSER
 # =========================================================
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Extract cell and nuclear boundaries from Mesmer segmentation masks using a TSV manifest.")
-    parser.add_argument("--root_dir", type=Path, default=Path("."), help="Root directory used for relative manifest paths. Default: current directory.")
-    parser.add_argument("--manifest", type=Path, required=True, help="TSV manifest containing dataset and path columns.")
-    parser.add_argument("--array_index", type=int, required=True, help="1-based LSF array index. Typically $LSB_JOBINDEX.")
+    parser.add_argument("--manifest", type=Path, required=True, help="TSV manifest containing sample_id and path columns.")
+    parser.add_argument("--array_index", type=int, required=True, help="1-based global LSF array index, usually $LSB_JOBINDEX.")
+    parser.add_argument("--n_jobs", type=int, default=50, help="Number of LSF jobs assigned to each dataset. Default: 50.")
     args = parser.parse_args()
-
-    main(root_dir=args.root_dir, manifest_path=args.manifest, array_index=args.array_index)
+    main(manifest_path=args.manifest, array_index=args.array_index, n_jobs=args.n_jobs)
