@@ -1,6 +1,6 @@
 #!/usr/bin/env python
+import argparse
 import os
-import sys
 import warnings
 from collections import defaultdict
 import numpy as np
@@ -9,49 +9,28 @@ import pyarrow.parquet as pq
 import geopandas as gpd
 from shapely.geometry import Polygon, box
 
-warnings.filterwarnings("ignore", category=UserWarning)
-
-# =========================================================
-# CONFIG
-# =========================================================
-
-PIXEL_SIZE = 0.2125
-TILE_SIZE = 1000
-CHUNK_SIZE = 1_000_000
-ROOT_DIR = "/path/to/your/data"
-OUT_DIR_NAME = "tile_counts"
-N_SPLITS = 50
-
-
-# =========================================================
-# JOB INDEX (LSF ARRAY)
-# =========================================================
-
-JOB_INDEX = (
-    int(
-        os.environ.get(
-            "LSB_JOBINDEX",
-            1,
-        )
-    )
-    - 1
+warnings.filterwarnings(
+    "ignore",
+    category=UserWarning,
 )
 
 
 # =========================================================
 # FIX CELL BOUNDARY
 # =========================================================
-def fast_fix(x):
+def fast_fix(
+    x,
+):
 
     if x is None:
         return None
 
     try:
         arr = np.asarray(x)
-
         if arr.dtype == object:
             try:
                 arr = np.vstack(arr)
+
             except Exception:
                 return None
 
@@ -76,19 +55,22 @@ def fast_fix(x):
 # =========================================================
 # CREATE CELL POLYGON
 # =========================================================
-def make_cell_polygon(coords):
+def make_cell_polygon(
+    coords,
+):
 
     if coords is None:
         return None
 
     try:
-        polygon = Polygon(coords)
+        polygon = Polygon(
+            coords
+        )
 
         if polygon.is_empty:
             return None
 
         if not polygon.is_valid:
-
             polygon = polygon.buffer(0)
 
         if polygon.is_empty:
@@ -104,23 +86,40 @@ def make_cell_polygon(coords):
 # PROCESS ONE GSM
 # =========================================================
 def process_gsm(
+    root_dir,
     gsm,
     tile_split,
+    pixel_size,
+    tile_size,
+    chunk_size,
+    n_splits,
+    out_dir_name,
 ):
 
     gsm_dir = os.path.join(
-        ROOT_DIR,
+        root_dir,
         gsm,
     )
 
     # =====================================================
     # FIND TRANSCRIPT FILE
     # =====================================================
-
-    tx_files = [f for f in os.listdir(gsm_dir) if f.endswith("transcripts.parquet")]
+    tx_files = sorted(
+        [
+            f
+            for f in os.listdir(gsm_dir)
+            if f.endswith(
+                "transcripts.parquet"
+            )
+        ]
+    )
 
     if len(tx_files) == 0:
-        print(f"❌ No transcripts_genes_only.parquet " f"file in {gsm}")
+        print(
+            f"[ERROR] No transcripts.parquet "
+            f"file in {gsm}",
+            flush=True,
+        )
         return
 
     raw_tx_path = os.path.join(
@@ -128,13 +127,13 @@ def process_gsm(
         tx_files[0],
     )
 
+
     # =====================================================
     # OUTPUT DIRECTORY
     # =====================================================
-
     out_dir = os.path.join(
         gsm_dir,
-        OUT_DIR_NAME,
+        out_dir_name,
     )
 
     os.makedirs(
@@ -142,6 +141,9 @@ def process_gsm(
         exist_ok=True,
     )
 
+    # =====================================================
+    # CELL SEGMENTATION
+    # =====================================================
     seg_path = os.path.join(
         gsm_dir,
         "stitched_cells.parquet",
@@ -149,15 +151,15 @@ def process_gsm(
 
     if not os.path.exists(seg_path):
         print(
-            "❌ Missing cell segmentation:",
-            seg_path,
+            f"[ERROR] Missing cell segmentation: "
+            f"{seg_path}",
+            flush=True,
         )
         return
 
     # =====================================================
-    # LOAD ONLY CELL COLUMNS
+    # LOAD ONLY REQUIRED CELL COLUMNS
     # =====================================================
-
     cell_columns = [
         "cell_uid",
         "cell_boundary_global",
@@ -166,59 +168,87 @@ def process_gsm(
     ]
 
     try:
-
         cells = pd.read_parquet(
             seg_path,
             columns=cell_columns,
         )
 
     except Exception as e:
-        print(f"❌ Failed to load segmentation: {e}")
+        print(
+            f"[ERROR] Failed to load segmentation: "
+            f"{e}",
+            flush=True,
+        )
         return
 
     # =====================================================
     # REMOVE MISSING BOUNDARIES
     # =====================================================
-
-    cells = cells[cells["cell_boundary_global"].notna()].copy()
+    cells = cells[
+        cells[
+            "cell_boundary_global"
+        ].notna()
+    ].copy()
 
     if len(cells) == 0:
-        print("❌ No cells with boundaries")
+        print(
+            "[ERROR] No cells with boundaries",
+            flush=True,
+        )
         return
 
     # =====================================================
     # CONVERT BOUNDARIES
     # =====================================================
-
-    coords = cells["cell_boundary_global"].map(fast_fix)
+    coords = cells[
+        "cell_boundary_global"
+    ].map(
+        fast_fix
+    )
 
     # =====================================================
     # REMOVE INVALID COORDINATES
     # =====================================================
-
     valid_coords = coords.notna()
-    cells = cells[valid_coords].copy()
-    coords = coords[valid_coords]
+
+    cells = cells[
+        valid_coords
+    ].copy()
+
+    coords = coords[
+        valid_coords
+    ]
 
     if len(cells) == 0:
-        print("❌ No valid cell boundaries")
+        print(
+            "[ERROR] No valid cell boundaries",
+            flush=True,
+        )
         return
 
     # =====================================================
     # CREATE POLYGONS
     # =====================================================
+    cells["geometry"] = [
+        make_cell_polygon(c)
+        for c in coords
+    ]
 
-    cells["geometry"] = [make_cell_polygon(c) for c in coords]
-    cells = cells[cells["geometry"].notna()].copy()
+    cells = cells[
+        cells["geometry"].notna()
+    ].copy()
 
     if len(cells) == 0:
-        print("❌ No valid cell polygons")
+        print(
+            "[ERROR] No valid cell polygons",
+            flush=True,
+        )
         return
+
 
     # =====================================================
     # CREATE GEODATAFRAME
     # =====================================================
-
     gdf_cells = gpd.GeoDataFrame(
         cells[
             [
@@ -231,78 +261,109 @@ def process_gsm(
         geometry="geometry",
     )
 
-    cell_sindex = gdf_cells.sindex
+    cell_sindex = (
+        gdf_cells.sindex
+    )
 
     # =====================================================
     # RELEASE MEMORY
     # =====================================================
-
     del cells
     del coords
 
     # =====================================================
     # BUILD GLOBAL TILES
     # =====================================================
-
-    minx, miny, maxx, maxy = gdf_cells.total_bounds
+    minx, miny, maxx, maxy = (
+        gdf_cells.total_bounds
+    )
 
     if np.isnan(minx):
-        print("❌ Invalid segmentation bounds")
+        print(
+            "[ERROR] Invalid segmentation bounds",
+            flush=True,
+        )
         return
 
     tiles = [
         box(
             x,
             y,
-            x + TILE_SIZE,
-            y + TILE_SIZE,
+            x + tile_size,
+            y + tile_size,
         )
         for x in np.arange(
             minx,
             maxx,
-            TILE_SIZE,
+            tile_size,
         )
         for y in np.arange(
             miny,
             maxy,
-            TILE_SIZE,
+            tile_size,
         )
     ]
 
     # =====================================================
-    # SPLIT TILES ACROSS JOBS
+    # SPLIT TILES ACROSS ARRAY JOBS
     # =====================================================
+    tiles_per_job = int(
+        np.ceil(
+            len(tiles) / n_splits
+        )
+    )
 
-    tiles_per_job = int(np.ceil(len(tiles) / N_SPLITS))
-    start = tile_split * tiles_per_job
+    start = (
+        tile_split
+        * tiles_per_job
+    )
+
     end = min(
         start + tiles_per_job,
         len(tiles),
     )
 
-    tiles = tiles[start:end]
+    tiles = tiles[
+        start:end
+    ]
 
     if len(tiles) == 0:
-        print("[EXIT] No tiles for this job")
+        print(
+            "[EXIT] No tiles for this job",
+            flush=True,
+        )
         return
 
     # =====================================================
     # OPEN TRANSCRIPT PARQUET
     # =====================================================
-
     try:
-        pq_file = pq.ParquetFile(raw_tx_path)
+        pq_file = pq.ParquetFile(
+            raw_tx_path
+        )
+
     except Exception as e:
-        print(f"❌ Cannot open transcript file: {e}")
+        print(
+            f"[ERROR] Cannot open transcript file: "
+            f"{e}",
+            flush=True,
+        )
         return
 
     # =====================================================
     # PROCESS EACH TILE
     # =====================================================
+    for tid, tile in enumerate(
+        tiles
+    ):
 
-    for tid, tile in enumerate(tiles):
+        global_tid = (
+            start + tid
+        )
 
-        global_tid = start + tid
+        # =================================================
+        # FIND CELLS INTERSECTING TILE
+        # =================================================
         cell_idx = list(
             cell_sindex.query(
                 tile,
@@ -311,44 +372,78 @@ def process_gsm(
         )
 
         if len(cell_idx) == 0:
-            print("  ⚠️ no cells")
+            print(
+                "  [INFO] No cells",
+                flush=True,
+            )
             continue
 
-        cells_tile = gdf_cells.iloc[cell_idx]
-        counts = defaultdict(int)
+        cells_tile = (
+            gdf_cells.iloc[
+                cell_idx
+            ]
+        )
+
+        counts = defaultdict(
+            int
+        )
 
         # =================================================
         # READ TRANSCRIPTS IN CHUNKS
         # =================================================
-
-        for batch in pq_file.iter_batches(batch_size=CHUNK_SIZE):
+        for batch in pq_file.iter_batches(
+            batch_size=chunk_size
+        ):
 
             try:
                 tx = batch.to_pandas()
 
             except Exception as e:
-                print(f"  [ERROR] batch conversion: {e}")
+                print(
+                    f"  [ERROR] Batch conversion: "
+                    f"{e}",
+                    flush=True,
+                )
                 continue
 
             # =================================================
             # CONVERT TRANSCRIPT COORDINATES
             # =================================================
+            tx["x_pixel"] = (
+                tx["x_location"]
+                / pixel_size
+            )
 
-            tx["x_pixel"] = tx["x_location"] / PIXEL_SIZE
-            tx["y_pixel"] = tx["y_location"] / PIXEL_SIZE
+            tx["y_pixel"] = (
+                tx["y_location"]
+                / pixel_size
+            )
 
             # =================================================
             # KEEP TRANSCRIPTS INSIDE TILE
             # =================================================
-
             mask = (
-                (tx["x_pixel"] >= tile.bounds[0])
-                & (tx["x_pixel"] < tile.bounds[2])
-                & (tx["y_pixel"] >= tile.bounds[1])
-                & (tx["y_pixel"] < tile.bounds[3])
+                (
+                    tx["x_pixel"]
+                    >= tile.bounds[0]
+                )
+                & (
+                    tx["x_pixel"]
+                    < tile.bounds[2]
+                )
+                & (
+                    tx["y_pixel"]
+                    >= tile.bounds[1]
+                )
+                & (
+                    tx["y_pixel"]
+                    < tile.bounds[3]
+                )
             )
 
-            tx = tx[mask]
+            tx = tx[
+                mask
+            ]
 
             if tx.empty:
                 continue
@@ -356,9 +451,10 @@ def process_gsm(
             # =================================================
             # CREATE TRANSCRIPT POINTS
             # =================================================
-
             gdf_tx = gpd.GeoDataFrame(
-                tx[["feature_name"]],
+                tx[
+                    ["feature_name"]
+                ],
                 geometry=gpd.points_from_xy(
                     tx["x_pixel"],
                     tx["y_pixel"],
@@ -368,7 +464,6 @@ def process_gsm(
             # =================================================
             # TRANSCRIPT → CELL SPATIAL JOIN
             # =================================================
-
             joined = gpd.sjoin(
                 gdf_tx,
                 cells_tile,
@@ -381,73 +476,113 @@ def process_gsm(
 
             # =================================================
             # HANDLE TRANSCRIPTS MATCHING
+            # MULTIPLE CELL POLYGONS
             # =================================================
+            dup_counts = (
+                joined.index
+                .value_counts()
+            )
 
-            dup_counts = joined.index.value_counts()
-            dup_idx = dup_counts[dup_counts > 1].index
+            dup_idx = (
+                dup_counts[
+                    dup_counts > 1
+                ].index
+            )
 
             if len(dup_idx) > 0:
+                joined = (
+                    joined
+                    .reset_index()
+                    .rename(
+                        columns={
+                            "index": "tx_id"
+                        }
+                    )
+                )
 
-                joined = joined.reset_index().rename(columns={"index": "tx_id"})
-                dup_mask = joined["tx_id"].isin(dup_idx)
+                dup_mask = (
+                    joined[
+                        "tx_id"
+                    ].isin(
+                        dup_idx
+                    )
+                )
 
-                cx = cells_tile.loc[
+                # ---------------------------------------------
+                # CELL CENTROIDS
+                # ---------------------------------------------
+                cx = (
+                    cells_tile.loc[
+                        joined.loc[
+                            dup_mask,
+                            "index_right",
+                        ],
+                        "global_x",
+                    ].values
+                )
+
+                cy = (
+                    cells_tile.loc[
+                        joined.loc[
+                            dup_mask,
+                            "index_right",
+                        ],
+                        "global_y",
+                    ].values
+                )
+
+                # ---------------------------------------------
+                # TRANSCRIPT COORDINATES
+                # ---------------------------------------------
+                px = (
                     joined.loc[
                         dup_mask,
-                        "index_right",
-                    ],
-                    "global_x",
-                ].values
+                        "geometry",
+                    ].x.values
+                )
 
-                cy = cells_tile.loc[
+                py = (
                     joined.loc[
                         dup_mask,
-                        "index_right",
-                    ],
-                    "global_y",
-                ].values
+                        "geometry",
+                    ].y.values
+                )
 
                 # ---------------------------------------------
-                # Transcript coordinates
+                # DISTANCE TO CELL CENTROID
                 # ---------------------------------------------
-
-                px = joined.loc[
-                    dup_mask,
-                    "geometry",
-                ].x.values
-
-                py = joined.loc[
-                    dup_mask,
-                    "geometry",
-                ].y.values
-
-                # ---------------------------------------------
-                # Distance to cell centroid
-                # ---------------------------------------------
-
                 joined.loc[
                     dup_mask,
                     "centroid_dist",
-                ] = np.sqrt((px - cx) ** 2 + (py - cy) ** 2)
+                ] = np.sqrt(
+                    (
+                        px - cx
+                    ) ** 2
+                    + (
+                        py - cy
+                    ) ** 2
+                )
 
                 # ---------------------------------------------
-                # Keep closest cell
+                # KEEP CLOSEST CELL
                 # ---------------------------------------------
-
-                joined = joined.sort_values(
-                    [
-                        "tx_id",
-                        "centroid_dist",
-                    ]
-                ).drop_duplicates(
-                    subset="tx_id",
-                    keep="first",
+                joined = (
+                    joined
+                    .sort_values(
+                        [
+                            "tx_id",
+                            "centroid_dist",
+                        ]
+                    )
+                    .drop_duplicates(
+                        subset="tx_id",
+                        keep="first",
+                    )
                 )
 
             # =================================================
             # COUNT CELL × GENE
             # =================================================
-
             grp = joined.value_counts(
                 [
                     "cell_uid",
@@ -460,12 +595,13 @@ def process_gsm(
                 count,
             ) in grp.items():
 
-                counts[cell_gene] += int(count)
+                counts[
+                    cell_gene
+                ] += int(count)
 
         # =====================================================
         # SAVE TILE COUNTS
         # =====================================================
-
         if len(counts) > 0:
             df_out = pd.DataFrame(
                 [
@@ -493,75 +629,227 @@ def process_gsm(
                 index=False,
             )
 
-            print(
-                "  ✅ saved:",
-                out_path,
-            )
-
         else:
-
-            print("  ⚠️ no counts")
+            print(
+                "  [INFO] No counts",
+                flush=True,
+            )
 
 
 # =========================================================
 # MAIN
 # =========================================================
+def main(
+    root_dir,
+    array_index,
+    pixel_size,
+    tile_size,
+    chunk_size,
+    n_splits,
+    out_dir_name,
+):
 
+    root_dir = os.path.abspath(
+        root_dir
+    )
 
-def main():
+    # =====================================================
+    # CHECK ROOT DIRECTORY
+    # =====================================================
+    if not os.path.isdir(
+        root_dir
+    ):
 
+        raise FileNotFoundError(
+            f"Root directory does not exist: "
+            f"{root_dir}"
+        )
+
+    # =====================================================
+    # CHECK ARRAY INDEX
+    # =====================================================
+    if array_index < 1:
+        raise ValueError(
+            "--array_index must be >= 1"
+        )
+
+    # =====================================================
+    # FIND GSM DATASETS
+    # =====================================================
     gsm_list = sorted(
         [
             g
-            for g in os.listdir(ROOT_DIR)
-            if g.startswith("GSM")
-            and os.path.isdir(
-                os.path.join(
-                    ROOT_DIR,
-                    g,
+            for g in os.listdir(
+                root_dir
+            )
+            if (
+                g.startswith("GSM")
+                and os.path.isdir(
+                    os.path.join(
+                        root_dir,
+                        g,
+                    )
                 )
             )
         ]
     )
 
     if len(gsm_list) == 0:
-        print("❌ No GSM folders found")
-        sys.exit(1)
+        print(
+            "[ERROR] No GSM folders found",
+            flush=True,
+        )
+        return
 
     # =====================================================
-    # TOTAL JOBS
+    # TOTAL ARRAY JOBS
     # =====================================================
+    total_gsm = len(
+        gsm_list
+    )
 
-    total_gsm = len(gsm_list)
-    total_jobs = total_gsm * N_SPLITS
-
-    if JOB_INDEX < 0:
-        print("❌ Invalid job index")
-        sys.exit(1)
-
-    if JOB_INDEX >= total_jobs:
-        sys.exit(0)
+    total_jobs = (
+        total_gsm
+        * n_splits
+    )
 
     # =====================================================
-    # MAP JOB → GSM + TILE SPLIT
+    # CHECK ARRAY RANGE
     # =====================================================
+    job_idx = (
+        array_index - 1
+    )
 
-    gsm_idx = JOB_INDEX // N_SPLITS
-    tile_split = JOB_INDEX % N_SPLITS
-    gsm = gsm_list[gsm_idx]
+    if job_idx >= total_jobs:
+        print(
+            f"[EXIT] Array index "
+            f"{array_index} is outside valid range "
+            f"1-{total_jobs}",
+            flush=True,
+        )
+        return
+
+    # =====================================================
+    # MAP ARRAY JOB → GSM + TILE SPLIT
+    # =====================================================
+    gsm_idx = (
+        job_idx // n_splits
+    )
+
+    tile_split = (
+        job_idx % n_splits
+    )
+
+    gsm = gsm_list[
+        gsm_idx
+    ]
+
 
     # =====================================================
     # RUN
     # =====================================================
-
     process_gsm(
-        gsm,
-        tile_split,
+        root_dir=root_dir,
+        gsm=gsm,
+        tile_split=tile_split,
+        pixel_size=pixel_size,
+        tile_size=tile_size,
+        chunk_size=chunk_size,
+        n_splits=n_splits,
+        out_dir_name=out_dir_name,
     )
 
 
 # =========================================================
-# RUN
+# ARGUMENT PARSER
 # =========================================================
 if __name__ == "__main__":
-    main()
+
+    parser = argparse.ArgumentParser(
+        description=(
+            "Assign transcripts to segmented cells "
+            "and generate cell × gene counts "
+            "using spatial tiles and LSF array jobs."
+        )
+    )
+
+    parser.add_argument(
+        "--root_dir",
+        required=True,
+        help=(
+            "Root directory containing GSM folders."
+        ),
+    )
+
+    parser.add_argument(
+        "--array_index",
+        type=int,
+        required=True,
+        help=(
+            "1-based LSF array index, "
+            "typically $LSB_JOBINDEX."
+        ),
+    )
+
+    parser.add_argument(
+        "--pixel_size",
+        type=float,
+        default=0.2125,
+        help=(
+            "Microns/pixel used to convert transcript "
+            "coordinates to pixel coordinates. "
+            "Default: 0.2125."
+        ),
+    )
+
+    parser.add_argument(
+        "--tile_size",
+        type=int,
+        default=1000,
+        help=(
+            "Global spatial tile size in pixels. "
+            "Default: 1000."
+        ),
+    )
+
+    parser.add_argument(
+        "--chunk_size",
+        type=int,
+        default=1_000_000,
+        help=(
+            "Number of transcript rows read per "
+            "Parquet batch. "
+            "Default: 1000000."
+        ),
+    )
+
+    parser.add_argument(
+        "--n_splits",
+        type=int,
+        default=50,
+        help=(
+            "Number of spatial tile splits per GSM. "
+            "Default: 50."
+        ),
+    )
+
+    parser.add_argument(
+        "--out_dir_name",
+        default="tile_counts",
+        help=(
+            "Output directory name inside each GSM. "
+            "Default: tile_counts."
+        ),
+    )
+
+    args = parser.parse_args()
+
+    main(
+        root_dir=args.root_dir,
+        array_index=args.array_index,
+        pixel_size=args.pixel_size,
+        tile_size=args.tile_size,
+        chunk_size=args.chunk_size,
+        n_splits=args.n_splits,
+        out_dir_name=args.out_dir_name,
+    )

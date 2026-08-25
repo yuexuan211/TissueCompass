@@ -1,83 +1,61 @@
 #!/usr/bin/env python
-import sys
 import warnings
 from pathlib import Path
 import numpy as np
 import pandas as pd
 import geopandas as gpd
 from shapely.geometry import Polygon
+import argparse
+
 warnings.filterwarnings("ignore", category=UserWarning)
 
-# =========================================================
-# SETTINGS
-# =========================================================
-ROOT_DIR = Path("/path/to/your/filtered_math.parquet")
-PIXEL_SIZE = 0.2125
-
 
 # =========================================================
-# MAIN
+# PROCESS ONE GSM
 # =========================================================
 
+def process_gsm(
+    gsm,
+    root_dir,
+    pixel_size,
+):
 
-def main():
+    gsm_dir = root_dir / gsm
+    cell_dir = gsm_dir / "mesmer_results"
+    tx_file = gsm_dir / "filtered_math.parquet"
 
-    # =====================================================
-    # GET GSM FROM LSF JOB INDEX
-    # =====================================================
-
-    if len(sys.argv) < 2:
-        raise ValueError(
-            "Missing LSF job index. "
-            "Usage: python assign_transcripts.py $LSB_JOBINDEX"
-        )
-    job_idx = int(sys.argv[1]) - 1
-
-    # =====================================================
-    # FIND GSM FOLDERS
-    # =====================================================
-
-    gsm_list = sorted(
-        [d for d in ROOT_DIR.iterdir() if d.is_dir() and d.name.startswith("GSM")]
+    cell_files = sorted(
+        cell_dir.glob("*_cells.parquet")
+    )
+    nucleus_files = sorted(
+        cell_dir.glob("*_nuclei.parquet")
     )
 
-    if len(gsm_list) == 0:
-        raise ValueError("No GSM folders found")
-
-    if job_idx < 0 or job_idx >= len(gsm_list):
-        raise IndexError(
-            f"Job index {job_idx + 1} exceeds "
-            f"number of GSM folders ({len(gsm_list)})"
+    if len(cell_files) == 0:
+        raise FileNotFoundError(
+            f"No *_cells.parquet files found in {cell_dir}"
         )
 
-    gsm = gsm_list[job_idx]
-    gsm_dir = ROOT_DIR / gsm
-
-    # =====================================================
-    # FILES
-    # =====================================================
-
-    cell_file = gsm_dir / "mesmer_results"
-    tx_file = gsm_dir / "filtered_math.parquet"
-    cell_files = sorted(cell_file.glob("*_cells.parquet"))
-    nucleus_files = sorted(cell_file.glob("*_nuclei.parquet"))
-
-    if len(cell_files) == 0:
-        raise FileNotFoundError(f"No *_cells.parquet files found in " f"{cell_file}")
-
     if len(nucleus_files) == 0:
-        raise FileNotFoundError(f"No *_nuclei.parquet files found in " f"{cell_file}")
+        raise FileNotFoundError(
+            f"No *_nuclei.parquet files found in {cell_dir}"
+        )
 
     if not tx_file.exists():
-        raise FileNotFoundError(f"Missing transcript file: {tx_file}")
+        raise FileNotFoundError(
+            f"Missing transcript file: {tx_file}"
+        )
 
     # =====================================================
     # LOAD CELL DATA
     # =====================================================
+
     cell_list = []
 
     for file in cell_files:
+
         df = pd.read_parquet(file)
+
         if df.empty:
             continue
 
@@ -86,16 +64,18 @@ def main():
                 "_cells",
                 "",
             )
+
         cell_list.append(df)
 
     if len(cell_list) == 0:
-        raise ValueError("All cell parquet files are empty")
+        raise ValueError(
+            "All cell parquet files are empty"
+        )
 
     cells = pd.concat(
         cell_list,
         ignore_index=True,
     )
-
 
     # =====================================================
     # LOAD NUCLEUS DATA
@@ -104,7 +84,9 @@ def main():
     nucleus_list = []
 
     for file in nucleus_files:
+
         df = pd.read_parquet(file)
+
         if df.empty:
             continue
 
@@ -117,7 +99,9 @@ def main():
         nucleus_list.append(df)
 
     if len(nucleus_list) == 0:
-        raise ValueError("All nucleus parquet files are empty")
+        raise ValueError(
+            "All nucleus parquet files are empty"
+        )
 
     nuclei = pd.concat(
         nucleus_list,
@@ -147,31 +131,48 @@ def main():
     ]
 
     for col in required_tx:
+
         if col not in tx.columns:
-            raise ValueError(f"Transcript column missing: {col}")
+            raise ValueError(
+                f"Transcript column missing: {col}"
+            )
 
     for col in required_cells:
+
         if col not in cells.columns:
-            raise ValueError(f"Cell column missing: {col}")
+            raise ValueError(
+                f"Cell column missing: {col}"
+            )
 
     for col in required_nuclei:
+
         if col not in nuclei.columns:
-            raise ValueError(f"Nucleus column missing: {col}")
+            raise ValueError(
+                f"Nucleus column missing: {col}"
+            )
 
     # =====================================================
     # SCALE TRANSCRIPTS
     # =====================================================
 
-    tx["x"] = tx["x_location"] / PIXEL_SIZE
-    tx["y"] = tx["y_location"] / PIXEL_SIZE
+    tx["x"] = (
+        tx["x_location"] /
+        pixel_size
+    )
+
+    tx["y"] = (
+        tx["y_location"] /
+        pixel_size
+    )
 
     # =====================================================
-    # BUILD CELL POLYGONS
+    # BUILD POLYGON FUNCTION
     # =====================================================
 
     def make_polygon(coords):
 
         try:
+
             if coords is None:
                 return None
 
@@ -194,15 +195,41 @@ def main():
         except Exception:
             return None
 
-    cells["cell_poly"] = cells["cell_boundary_global"].apply(make_polygon)
-    cells = cells[cells["cell_poly"].notna()].copy()
+    # =====================================================
+    # BUILD CELL POLYGONS
+    # =====================================================
+
+    cells["cell_poly"] = (
+        cells["cell_boundary_global"]
+        .apply(make_polygon)
+    )
+
+    cells = cells[
+        cells["cell_poly"].notna()
+    ].copy()
+
+    if len(cells) == 0:
+        raise ValueError(
+            "No valid cell polygons"
+        )
 
     # =====================================================
     # BUILD NUCLEUS POLYGONS
     # =====================================================
 
-    nuclei["nuc_poly"] = nuclei["nucleus_boundary_global"].apply(make_polygon)
-    nuclei = nuclei[nuclei["nuc_poly"].notna()].copy()
+    nuclei["nuc_poly"] = (
+        nuclei["nucleus_boundary_global"]
+        .apply(make_polygon)
+    )
+
+    nuclei = nuclei[
+        nuclei["nuc_poly"].notna()
+    ].copy()
+
+    if len(nuclei) == 0:
+        raise ValueError(
+            "No valid nucleus polygons"
+        )
 
     # =====================================================
     # BUILD TRANSCRIPT GEODATAFRAME
@@ -261,6 +288,7 @@ def main():
     # =====================================================
     # NUCLEUS SPATIAL JOIN
     # =====================================================
+
     tx_in_nucleus = gpd.sjoin(
         gdf_tx,
         gdf_nuclei,
@@ -271,42 +299,68 @@ def main():
     # =====================================================
     # HANDLE DUPLICATE CELL MATCHES
     # =====================================================
-    tx_in_cell_unique = tx_in_cell[~tx_in_cell.index.duplicated(keep="first")]
+
+    tx_in_cell_unique = (
+        tx_in_cell[
+            ~tx_in_cell.index.duplicated(
+                keep="first"
+            )
+        ]
+    )
 
     # =====================================================
     # HANDLE DUPLICATE NUCLEUS MATCHES
     # =====================================================
-    tx_in_nucleus_unique = tx_in_nucleus[~tx_in_nucleus.index.duplicated(keep="first")]
+
+    tx_in_nucleus_unique = (
+        tx_in_nucleus[
+            ~tx_in_nucleus.index.duplicated(
+                keep="first"
+            )
+        ]
+    )
 
     # =====================================================
     # ASSIGN CELL UID
     # =====================================================
 
     gdf_tx["cell_uid"] = pd.NA
-    cell_valid = tx_in_cell_unique["cell_uid"].notna()
+
+    cell_valid = (
+        tx_in_cell_unique["cell_uid"].notna()
+    )
 
     gdf_tx.loc[
         cell_valid.index[cell_valid],
         "cell_uid",
-    ] = tx_in_cell_unique.loc[
-        cell_valid,
-        "cell_uid",
-    ].values
+    ] = (
+        tx_in_cell_unique.loc[
+            cell_valid,
+            "cell_uid",
+        ].values
+    )
 
     # =====================================================
     # ASSIGN NUCLEUS ID
     # =====================================================
 
     gdf_tx["nucleus_id"] = pd.NA
-    nucleus_valid = tx_in_nucleus_unique["nucleus_id"].notna()
+
+    nucleus_valid = (
+        tx_in_nucleus_unique[
+            "nucleus_id"
+        ].notna()
+    )
 
     gdf_tx.loc[
         nucleus_valid.index[nucleus_valid],
         "nucleus_id",
-    ] = tx_in_nucleus_unique.loc[
-        nucleus_valid,
-        "nucleus_id",
-    ].values
+    ] = (
+        tx_in_nucleus_unique.loc[
+            nucleus_valid,
+            "nucleus_id",
+        ].values
+    )
 
     # =====================================================
     # COMPARTMENT ASSIGNMENT
@@ -314,16 +368,26 @@ def main():
 
     gdf_tx["compartment"] = "outside"
 
+    # -----------------------------------------------------
     # Inside a cell
-    cell_idx = gdf_tx["cell_uid"].notna()
+    # -----------------------------------------------------
+
+    cell_idx = (
+        gdf_tx["cell_uid"].notna()
+    )
 
     gdf_tx.loc[
         cell_idx,
         "compartment",
     ] = "cytoplasm"
 
+    # -----------------------------------------------------
     # Inside a nucleus
-    nucleus_idx = gdf_tx["nucleus_id"].notna()
+    # -----------------------------------------------------
+
+    nucleus_idx = (
+        gdf_tx["nucleus_id"].notna()
+    )
 
     gdf_tx.loc[
         nucleus_idx,
@@ -334,7 +398,9 @@ def main():
     # FILTER CYTOPLASM
     # =====================================================
 
-    cyto = gdf_tx[gdf_tx["compartment"] == "cytoplasm"].copy()
+    cyto = gdf_tx[
+        gdf_tx["compartment"] == "cytoplasm"
+    ].copy()
 
     # =====================================================
     # CELL METADATA
@@ -352,10 +418,16 @@ def main():
         "cell_boundary_global",
     ]
 
-    # Keep only columns that actually exist
-    metadata_columns = [col for col in metadata_columns if col in cells.columns]
+    metadata_columns = [
+        col
+        for col in metadata_columns
+        if col in cells.columns
+    ]
 
-    cell_meta = cells[metadata_columns].drop_duplicates("cell_uid")
+    cell_meta = (
+        cells[metadata_columns]
+        .drop_duplicates("cell_uid")
+    )
 
     # =====================================================
     # MERGE CELL METADATA
@@ -386,29 +458,126 @@ def main():
         "cell_boundary_global",
     ]
 
-    output_columns = [col for col in output_columns if col in final.columns]
+    output_columns = [
+        col
+        for col in output_columns
+        if col in final.columns
+    ]
 
-    final = final[output_columns].rename(
+    final = final[
+        output_columns
+    ].rename(
         columns={
             "x": "x_location",
             "y": "y_location",
         }
     )
 
-    # =====================================================
-    # SAVE
-    # =====================================================
-
-    output_file = gsm_dir / "math.parquet"
+    output_file = (
+        gsm_dir /
+        "math.parquet"
+    )
 
     final.to_parquet(
         output_file,
         index=False,
     )
 
+# =========================================================
+# MAIN
+# =========================================================
+
+def main(
+    root_dir,
+    pixel_size,
+    job_idx,
+):
+
+    gsm_list = sorted(
+        [
+            d.name
+            for d in root_dir.iterdir()
+            if (
+                d.is_dir()
+                and d.name.startswith("GSM")
+            )
+        ]
+    )
+
+    if len(gsm_list) == 0:
+        raise ValueError(
+            f"No GSM folders found in {root_dir}"
+        )
+
+    if job_idx < 1:
+        raise ValueError(
+            f"Invalid job index: {job_idx}"
+        )
+
+    if job_idx > len(gsm_list):
+        raise IndexError(
+            f"Job index {job_idx} exceeds "
+            f"number of GSM folders "
+            f"({len(gsm_list)})"
+        )
+
+    gsm = gsm_list[job_idx - 1]
+
+    process_gsm(
+        gsm=gsm,
+        root_dir=root_dir,
+        pixel_size=pixel_size,
+    )
+
 
 # =========================================================
 # RUN
 # =========================================================
+
 if __name__ == "__main__":
-    main()
+
+    parser = argparse.ArgumentParser(
+        description=(
+            "Assign filtered transcripts to segmented "
+            "cells and nuclei using spatial polygons"
+        )
+    )
+
+    parser.add_argument(
+        "--root_dir",
+        type=Path,
+        required=True,
+        help=(
+            "Root directory containing GSM folders. "
+            "Each GSM folder should contain "
+            "filtered_math.parquet and mesmer_results/"
+        ),
+    )
+
+    parser.add_argument(
+        "--pixel_size",
+        type=float,
+        default=0.2125,
+        help=(
+            "Microns per pixel used to convert "
+            "transcript coordinates to pixel coordinates"
+        ),
+    )
+
+    parser.add_argument(
+        "--job_idx",
+        type=int,
+        required=True,
+        help=(
+            "LSF array job index, usually "
+            "$LSB_JOBINDEX"
+        ),
+    )
+
+    args = parser.parse_args()
+
+    main(
+        root_dir=args.root_dir,
+        pixel_size=args.pixel_size,
+        job_idx=args.job_idx,
+    )
