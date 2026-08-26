@@ -58,12 +58,13 @@ ASSIGN_TOTAL=$((N_DATASETS * ASSIGN_NJOBS))
 # =========================================================
 submit_array() {
     local NAME="$1"
-    local SCRIPT="$2"
-    local TOTAL="$3"
-    local NJOBS="$4"
-    local DEPENDENCY="${5:-}"
+    local ENV_NAME="$2"
+    local SCRIPT="$3"
+    local TOTAL="$4"
+    local NJOBS="$5"
+    local DEPENDENCY="${6:-}"
 
-    shift 5
+    shift 6
 
     local DEP=()
 
@@ -84,6 +85,7 @@ submit_array() {
         -q "$QUEUE" \
         "${DEP[@]}" \
         bash "${LSF_DIR}/run_array.sh" \
+            "$ENV_NAME" \
             "${SCRIPT_DIR}/${SCRIPT}" \
             "$MANIFEST" \
             "$NJOBS" \
@@ -147,10 +149,11 @@ TILE_JOB=$(submit_array \
 # =========================================================
 MESMER_JOB=$(submit_array \
     "mesmer" \
+    "ark_env" \
     "002_seg.py" \
     "$MESMER_TOTAL" \
     "$MESMER_NJOBS" \
-    "$TILE_JOB" \
+    "" \
     --model_path "$MODEL_PATH")
 
 # =========================================================
@@ -158,6 +161,7 @@ MESMER_JOB=$(submit_array \
 # =========================================================
 BOUNDARY_JOB=$(submit_array \
     "boundary" \
+    "ark_env" \
     "003_extract_boundary.py" \
     "$BOUNDARY_TOTAL" \
     "$BOUNDARY_NJOBS" \
@@ -176,15 +180,13 @@ STITCH_JOB=$(submit_job \
 # =========================================================
 # 005. TRANSCRIPT ASSIGNMENT
 # =========================================================
-# =========================================================
-# 005. TRANSCRIPT ASSIGNMENT
-# =========================================================
 ASSIGN_JOB=$(submit_array \
     "assign" \
+    "xenium-env" \
     "005_assign_transcript.py" \
     "$ASSIGN_TOTAL" \
     "$ASSIGN_NJOBS" \
-    "$STITCH_JOB" \
+    "" \
     --pixel_size "$PIXEL_SIZE" \
     --tile_size "$GLOBAL_TILE_SIZE" \
     --chunk_size "$CHUNK_SIZE")

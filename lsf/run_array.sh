@@ -2,13 +2,22 @@
 
 set -euo pipefail
 
-SCRIPT="$1"
-MANIFEST="$2"
-N_JOBS="$3"
+ENV_NAME="$1"
+SCRIPT="$2"
+MANIFEST="$3"
+N_JOBS="$4"
 
-shift 3
+shift 4
 
-python "$SCRIPT" \
+CONDA="/path/to/conda"
+
+export OMP_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+
+"$CONDA" run -n "$ENV_NAME" \
+    python "$SCRIPT" \
     --manifest "$MANIFEST" \
     --array_index "$LSB_JOBINDEX" \
     --n_jobs "$N_JOBS" \
