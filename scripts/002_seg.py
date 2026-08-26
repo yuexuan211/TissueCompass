@@ -6,8 +6,8 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 
 import argparse
 import re
-import warnings
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import tifffile as tiff
@@ -17,16 +17,13 @@ from deepcell.applications import Application
 from deepcell_toolbox.deep_watershed import deep_watershed
 from deepcell_toolbox.processing import histogram_normalization, percentile_threshold
 
-warnings.filterwarnings("ignore", category=UserWarning)
-
 tf.config.threading.set_intra_op_parallelism_threads(1)
 tf.config.threading.set_inter_op_parallelism_threads(1)
 
 # =========================================================
 # MESMER OUTPUT FORMAT
 # =========================================================
-def format_output_mesmer(output_list): 
-    return {"whole-cell": [output_list[0], output_list[1][..., 1:2]], "nuclear": [output_list[2], output_list[3][..., 1:2]]}
+def format_output_mesmer(output_list): return {"whole-cell": [output_list[0], output_list[1][..., 1:2]], "nuclear": [output_list[2], output_list[3][..., 1:2]]}
 
 # =========================================================
 # MESMER POSTPROCESSING
@@ -55,9 +52,9 @@ class LocalMesmer(Application):
                 f"Mesmer model does not exist: {model_path}"
             )
 
-        if not model_path.is_file():
+        if not model_path.is_dir():
             raise ValueError(
-                f"Mesmer model path is not a file: {model_path}"
+                f"Mesmer model path is not a directory: {model_path}"
             )
 
         model = tf.keras.models.load_model(model_path)
@@ -82,7 +79,10 @@ def find_matching_membrane(dataset_path, dapi_fname):
             f"Membrane tile directory does not exist: {mem_dir}"
         )
 
-    match = re.search(r"fov\d+_y\d+_x\d+", dapi_fname)
+    match = re.search(
+        r"fov\d+_y\d+_x\d+",
+        dapi_fname,
+    )
 
     if match is None:
         raise ValueError(
@@ -90,7 +90,10 @@ def find_matching_membrane(dataset_path, dapi_fname):
         )
 
     key = match.group(0)
-    matches = [f for f in mem_dir.iterdir() if key in f.name]
+    matches = [
+        f for f in mem_dir.iterdir()
+        if key in f.name
+    ]
 
     if len(matches) == 0:
         raise FileNotFoundError(
@@ -208,14 +211,12 @@ def load_tile(dataset_path, fname):
 
     if dapi.ndim != 2:
         raise RuntimeError(
-            f"DAPI tile is not 2D: {dapi_path}, "
-            f"shape={dapi.shape}"
+            f"DAPI tile is not 2D: {dapi_path}, shape={dapi.shape}"
         )
 
     if mem.ndim != 2:
         raise RuntimeError(
-            f"Membrane tile is not 2D: {mem_path}, "
-            f"shape={mem.shape}"
+            f"Membrane tile is not 2D: {mem_path}, shape={mem.shape}"
         )
 
     if dapi.shape != mem.shape:
@@ -234,18 +235,29 @@ def load_tile(dataset_path, fname):
             f"Membrane tile contains NaN or Inf: {mem_path}"
         )
 
-    if np.max(dapi) == 0:
+    dapi_empty = np.max(dapi) == 0
+    mem_empty = np.max(mem) == 0
+
+    if dapi_empty and mem_empty:
+        return None
+
+    if dapi_empty:
         raise RuntimeError(
-            f"DAPI tile contains only zeros: {dapi_path}"
+            f"DAPI tile contains only zeros while membrane "
+            f"contains signal: {dapi_path}"
         )
 
-    if np.max(mem) == 0:
+    if mem_empty:
         raise RuntimeError(
-            f"Membrane tile contains only zeros: {mem_path}"
+            f"Membrane tile contains only zeros while DAPI "
+            f"contains signal: {mem_path}"
         )
 
     img = np.expand_dims(
-        np.stack([dapi, mem], axis=-1),
+        np.stack(
+            [dapi, mem],
+            axis=-1,
+        ),
         0,
     )
 
@@ -277,7 +289,14 @@ def process_one_tile(dataset_path, fname, model):
         fname,
     )
 
-    base = fname.replace(".tif", "")
+    if img is None:
+        return
+
+    base = fname.replace(
+        ".tif",
+        "",
+    )
+
     out_dir = dataset_path / "mesmer_results"
     out_dir.mkdir(
         parents=True,
@@ -310,7 +329,6 @@ def process_one_tile(dataset_path, fname, model):
                 },
             },
         )[0].squeeze()
-
     except Exception as e:
         raise RuntimeError(
             f"Mesmer whole-cell segmentation FAILED: {fname}"
@@ -334,7 +352,6 @@ def process_one_tile(dataset_path, fname, model):
                 },
             },
         )[0].squeeze()
-
     except Exception as e:
         raise RuntimeError(
             f"Mesmer nuclear segmentation FAILED: {fname}"
@@ -350,21 +367,29 @@ def process_one_tile(dataset_path, fname, model):
             f"Invalid nuclear segmentation: {fname}"
         )
 
+    if np.max(seg_cells) == 0:
+        raise RuntimeError(
+            f"Mesmer produced no cells: {fname}"
+        )
+
+    if np.max(seg_nuc) == 0:
+        raise RuntimeError(
+            f"Mesmer produced no nuclei: {fname}"
+        )
+
     try:
         cell_df = extract_cell_features(seg_cells)
         nucleus_df = extract_nucleus_features(seg_nuc)
 
-        if np.max(seg_cells) > 0:
-            tiff.imwrite(
-                cells_tif,
-                seg_cells.astype("uint16"),
-            )
+        tiff.imwrite(
+            cells_tif,
+            seg_cells.astype("uint16"),
+        )
 
-        if np.max(seg_nuc) > 0:
-            tiff.imwrite(
-                nuclei_tif,
-                seg_nuc.astype("uint16"),
-            )
+        tiff.imwrite(
+            nuclei_tif,
+            seg_nuc.astype("uint16"),
+        )
 
         cell_df.to_parquet(
             cells_parquet,
@@ -375,21 +400,23 @@ def process_one_tile(dataset_path, fname, model):
             nuclei_parquet,
             index=False,
         )
-
     except Exception as e:
         raise RuntimeError(
             f"Failed writing outputs: {fname}"
         ) from e
 
-    if not cells_parquet.exists():
-        raise RuntimeError(
-            f"Cell parquet was not created: {cells_parquet}"
-        )
+    required_outputs = [
+        cells_tif,
+        nuclei_tif,
+        cells_parquet,
+        nuclei_parquet,
+    ]
 
-    if not nuclei_parquet.exists():
-        raise RuntimeError(
-            f"Nucleus parquet was not created: {nuclei_parquet}"
-        )
+    for output in required_outputs:
+        if not output.exists():
+            raise RuntimeError(
+                f"Expected output was not created: {output}"
+            )
 
 # =========================================================
 # PROCESS ALL ASSIGNED TILES
@@ -421,7 +448,9 @@ def load_manifest(manifest_path):
             sep="\t",
         )
     elif suffix == ".csv":
-        manifest = pd.read_csv(manifest_path)
+        manifest = pd.read_csv(
+            manifest_path
+        )
     else:
         raise ValueError(
             "Manifest must be .tsv, .txt, or .csv"
@@ -510,17 +539,12 @@ def find_tiles_for_dataset(dataset_path):
 # =========================================================
 def main(manifest, model_path, array_index, n_jobs):
     if array_index < 1:
-        raise ValueError(
-            "--array_index must be >= 1"
-        )
+        raise ValueError("--array_index must be >= 1")
 
     if n_jobs < 1:
-        raise ValueError(
-            "--n_jobs must be >= 1"
-        )
+        raise ValueError("--n_jobs must be >= 1")
 
     manifest_df = load_manifest(manifest)
-
     model_path = Path(model_path)
 
     if not model_path.exists():
@@ -528,9 +552,9 @@ def main(manifest, model_path, array_index, n_jobs):
             f"Mesmer model does not exist: {model_path}"
         )
 
-    if not model_path.is_file():
+    if not model_path.is_dir():
         raise ValueError(
-            f"Mesmer model path is not a file: {model_path}"
+            f"Mesmer model path is not a directory: {model_path}"
         )
 
     global_job_index = array_index - 1
@@ -567,7 +591,9 @@ def main(manifest, model_path, array_index, n_jobs):
     if len(my_tiles) == 0:
         return
 
-    model = LocalMesmer(model_path)
+    model = LocalMesmer(
+        model_path
+    )
 
     process_tiles(
         my_tiles,
@@ -580,8 +606,13 @@ def main(manifest, model_path, array_index, n_jobs):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run Mesmer cell and nuclear segmentation on tiled DAPI + membrane images using CPU.")
     parser.add_argument("--manifest", type=Path, required=True, help="Dataset manifest with sample_id and path.")
-    parser.add_argument("--model_path", type=Path, required=True, help="Path to the Mesmer TensorFlow/Keras model.")
+    parser.add_argument("--model_path", type=Path, required=True, help="Path to the Mesmer TensorFlow SavedModel directory.")
     parser.add_argument("--array_index", type=int, required=True, help="1-based LSF array index, usually $LSB_JOBINDEX.")
     parser.add_argument("--n_jobs", type=int, default=50, help="Number of LSF jobs per dataset. Default: 50.")
     args = parser.parse_args()
-    main(manifest=args.manifest, model_path=args.model_path, array_index=args.array_index, n_jobs=args.n_jobs)
+    main(
+        manifest=args.manifest,
+        model_path=args.model_path,
+        array_index=args.array_index,
+        n_jobs=args.n_jobs,
+    )
