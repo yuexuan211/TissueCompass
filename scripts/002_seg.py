@@ -7,7 +7,7 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 import argparse
 import re
 from pathlib import Path
-
+import warnings
 import numpy as np
 import pandas as pd
 import tifffile as tiff
@@ -19,6 +19,7 @@ from deepcell_toolbox.processing import histogram_normalization, percentile_thre
 
 tf.config.threading.set_intra_op_parallelism_threads(1)
 tf.config.threading.set_inter_op_parallelism_threads(1)
+warnings.filterwarnings("default")
 
 # =========================================================
 # MESMER OUTPUT FORMAT

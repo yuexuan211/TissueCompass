@@ -21,6 +21,7 @@ mkdir -p "$LOG_DIR"
 TILE_NJOBS=50
 MESMER_NJOBS=50
 BOUNDARY_NJOBS=50
+ASSIGN_NJOBS=50
 
 TILE_SIZE=1024
 OVERLAP=100
@@ -50,6 +51,7 @@ fi
 TILE_TOTAL=$((N_DATASETS * TILE_NJOBS))
 MESMER_TOTAL=$((N_DATASETS * MESMER_NJOBS))
 BOUNDARY_TOTAL=$((N_DATASETS * BOUNDARY_NJOBS))
+ASSIGN_TOTAL=$((N_DATASETS * ASSIGN_NJOBS))
 
 # =========================================================
 # SUBMIT TILE-PARALLEL ARRAY
@@ -174,9 +176,14 @@ STITCH_JOB=$(submit_job \
 # =========================================================
 # 005. TRANSCRIPT ASSIGNMENT
 # =========================================================
-ASSIGN_JOB=$(submit_job \
+# =========================================================
+# 005. TRANSCRIPT ASSIGNMENT
+# =========================================================
+ASSIGN_JOB=$(submit_array \
     "assign" \
     "005_assign_transcript.py" \
+    "$ASSIGN_TOTAL" \
+    "$ASSIGN_NJOBS" \
     "$STITCH_JOB" \
     --pixel_size "$PIXEL_SIZE" \
     --tile_size "$GLOBAL_TILE_SIZE" \
