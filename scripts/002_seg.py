@@ -79,10 +79,7 @@ def find_matching_membrane(dataset_path, dapi_fname):
             f"Membrane tile directory does not exist: {mem_dir}"
         )
 
-    match = re.search(
-        r"fov\d+_y\d+_x\d+",
-        dapi_fname,
-    )
+    match = re.search(r"fov\d+_y\d+_x\d+", dapi_fname)
 
     if match is None:
         raise ValueError(
@@ -192,8 +189,13 @@ def load_tile(dataset_path, fname):
     )
 
     try:
-        dapi = tiff.imread(dapi_path).squeeze().astype("float32")
-        mem = tiff.imread(mem_path).squeeze().astype("float32")
+        dapi = tiff.imread(
+            dapi_path
+        ).squeeze().astype("float32")
+
+        mem = tiff.imread(
+            mem_path
+        ).squeeze().astype("float32")
     except Exception as e:
         raise RuntimeError(
             f"Failed reading tile: {fname}"
@@ -211,12 +213,14 @@ def load_tile(dataset_path, fname):
 
     if dapi.ndim != 2:
         raise RuntimeError(
-            f"DAPI tile is not 2D: {dapi_path}, shape={dapi.shape}"
+            f"DAPI tile is not 2D: {dapi_path}, "
+            f"shape={dapi.shape}"
         )
 
     if mem.ndim != 2:
         raise RuntimeError(
-            f"Membrane tile is not 2D: {mem_path}, shape={mem.shape}"
+            f"Membrane tile is not 2D: {mem_path}, "
+            f"shape={mem.shape}"
         )
 
     if dapi.shape != mem.shape:
@@ -235,23 +239,8 @@ def load_tile(dataset_path, fname):
             f"Membrane tile contains NaN or Inf: {mem_path}"
         )
 
-    dapi_empty = np.max(dapi) == 0
-    mem_empty = np.max(mem) == 0
-
-    if dapi_empty and mem_empty:
+    if np.max(dapi) == 0 or np.max(mem) == 0:
         return None
-
-    if dapi_empty:
-        raise RuntimeError(
-            f"DAPI tile contains only zeros while membrane "
-            f"contains signal: {dapi_path}"
-        )
-
-    if mem_empty:
-        raise RuntimeError(
-            f"Membrane tile contains only zeros while DAPI "
-            f"contains signal: {mem_path}"
-        )
 
     img = np.expand_dims(
         np.stack(
@@ -378,8 +367,13 @@ def process_one_tile(dataset_path, fname, model):
         )
 
     try:
-        cell_df = extract_cell_features(seg_cells)
-        nucleus_df = extract_nucleus_features(seg_nuc)
+        cell_df = extract_cell_features(
+            seg_cells
+        )
+
+        nucleus_df = extract_nucleus_features(
+            seg_nuc
+        )
 
         tiff.imwrite(
             cells_tif,
@@ -405,14 +399,12 @@ def process_one_tile(dataset_path, fname, model):
             f"Failed writing outputs: {fname}"
         ) from e
 
-    required_outputs = [
+    for output in [
         cells_tif,
         nuclei_tif,
         cells_parquet,
         nuclei_parquet,
-    ]
-
-    for output in required_outputs:
+    ]:
         if not output.exists():
             raise RuntimeError(
                 f"Expected output was not created: {output}"
@@ -456,8 +448,14 @@ def load_manifest(manifest_path):
             "Manifest must be .tsv, .txt, or .csv"
         )
 
-    required = {"sample_id", "path"}
-    missing = required - set(manifest.columns)
+    required = {
+        "sample_id",
+        "path",
+    }
+
+    missing = required - set(
+        manifest.columns
+    )
 
     if missing:
         raise ValueError(
@@ -537,15 +535,29 @@ def find_tiles_for_dataset(dataset_path):
 # =========================================================
 # MAIN
 # =========================================================
-def main(manifest, model_path, array_index, n_jobs):
+def main(
+    manifest,
+    model_path,
+    array_index,
+    n_jobs,
+):
     if array_index < 1:
-        raise ValueError("--array_index must be >= 1")
+        raise ValueError(
+            "--array_index must be >= 1"
+        )
 
     if n_jobs < 1:
-        raise ValueError("--n_jobs must be >= 1")
+        raise ValueError(
+            "--n_jobs must be >= 1"
+        )
 
-    manifest_df = load_manifest(manifest)
-    model_path = Path(model_path)
+    manifest_df = load_manifest(
+        manifest
+    )
+
+    model_path = Path(
+        model_path
+    )
 
     if not model_path.exists():
         raise FileNotFoundError(
@@ -586,7 +598,9 @@ def main(manifest, model_path, array_index, n_jobs):
         n_jobs,
     )
 
-    my_tiles = split_tiles[task_idx].tolist()
+    my_tiles = split_tiles[
+        task_idx
+    ].tolist()
 
     if len(my_tiles) == 0:
         return

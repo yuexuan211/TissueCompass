@@ -9,7 +9,7 @@ ROOT="/path/to/project"
 SCRIPT_DIR="${ROOT}/scripts"
 LSF_DIR="${ROOT}/lsf"
 MANIFEST="${ROOT}/manifest.tsv"
-MODEL_PATH="/path/to/mesmer_model.keras"
+MODEL_PATH="/path/to/mesmer_model"
 GENE_FILE="${ROOT}/leading.txt"
 LOG_DIR="${ROOT}/lsf/logs"
 
@@ -66,7 +66,7 @@ submit_array() {
     local DEP=()
 
     if [[ -n "$DEPENDENCY" ]]; then
-        DEP=(-w "done(${DEPENDENCY})")
+        DEP=(-w "done(${DEPENDENCY})" -ti)
     fi
 
     local OUTPUT
@@ -104,7 +104,7 @@ submit_job() {
     local DEP=()
 
     if [[ -n "$DEPENDENCY" ]]; then
-        DEP=(-w "done(${DEPENDENCY})")
+        DEP=(-w "done(${DEPENDENCY})" -ti)
     fi
 
     local OUTPUT
