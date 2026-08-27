@@ -137,6 +137,7 @@ submit_job() {
 # =========================================================
 TILE_JOB=$(submit_array \
     "tile" \
+    "ark_env" \
     "001_tile_image.py" \
     "$TILE_TOTAL" \
     "$TILE_NJOBS" \
