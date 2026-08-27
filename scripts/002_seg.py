@@ -348,24 +348,32 @@ def process_one_tile(dataset_path, fname, model):
         ) from e
 
     if seg_cells is None or seg_cells.size == 0:
-        raise RuntimeError(
-            f"Invalid whole-cell segmentation: {fname}"
+        print(
+            f"[REPORT] EMPTY CELL SEGMENTATION: {fname}"
         )
+        return
 
     if seg_nuc is None or seg_nuc.size == 0:
-        raise RuntimeError(
-            f"Invalid nuclear segmentation: {fname}"
+        print(
+            f"[REPORT] EMPTY NUCLEAR SEGMENTATION: {fname}"
         )
+        return
 
-    if np.max(seg_cells) == 0:
-        raise RuntimeError(
-            f"Mesmer produced no cells: {fname}"
-        )
+    n_cells = int(np.max(seg_cells))
+    n_nuclei = int(np.max(seg_nuc))
 
-    if np.max(seg_nuc) == 0:
-        raise RuntimeError(
-            f"Mesmer produced no nuclei: {fname}"
+    if n_cells == 0 and n_nuclei == 0:
+        print(f"[REPORT] NO CELLS + NO NUCLEI: {fname}")
+        return
+
+    if n_cells == 0:
+        print(f"[REPORT] NO CELLS, NUCLEI PRESENT: " f"{fname} (max_nucleus_label={n_nuclei})"
         )
+        return
+
+    if n_nuclei == 0:
+        print(f"[REPORT] CELLS PRESENT, NO NUCLEI: " f"{fname} (max_cell_label={n_cells})")
+        return
 
     try:
         cell_df = extract_cell_features(

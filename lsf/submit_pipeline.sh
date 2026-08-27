@@ -154,7 +154,7 @@ MESMER_JOB=$(submit_array \
     "002_seg.py" \
     "$MESMER_TOTAL" \
     "$MESMER_NJOBS" \
-    "" \
+    "$TILE_JOB" \
     --model_path "$MODEL_PATH")
 
 # =========================================================
@@ -187,7 +187,7 @@ ASSIGN_JOB=$(submit_array \
     "005_assign_transcript.py" \
     "$ASSIGN_TOTAL" \
     "$ASSIGN_NJOBS" \
-    "" \
+    "$STITCH_JOB" \
     --pixel_size "$PIXEL_SIZE" \
     --tile_size "$GLOBAL_TILE_SIZE" \
     --chunk_size "$CHUNK_SIZE")
