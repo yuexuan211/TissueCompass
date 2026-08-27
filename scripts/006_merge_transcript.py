@@ -2,11 +2,11 @@
 
 import argparse
 from pathlib import Path
-
+import warnings
 import anndata as ad
 import pandas as pd
 from scipy.sparse import coo_matrix
-
+warnings.filterwarnings("default")
 # =========================================================
 # LOAD MANIFEST
 # =========================================================

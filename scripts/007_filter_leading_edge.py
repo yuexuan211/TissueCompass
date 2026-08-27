@@ -2,10 +2,10 @@
 
 import argparse
 from pathlib import Path
-
+import warnings
 import pandas as pd
 import pyarrow.parquet as pq
-
+warnings.filterwarnings("default")
 # =========================================================
 # PROCESS ONE DATASET
 # =========================================================

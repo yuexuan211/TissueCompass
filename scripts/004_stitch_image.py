@@ -55,7 +55,8 @@ def stitch_cells(res_dir, cell_files, tile_size, margin):
 
         cdf = pd.read_parquet(cfile)
         bdf = pd.read_parquet(bfile)
-
+        prefix = cfile.name.replace("_cells.parquet", "")
+        prefix = re.sub(r"^boost_dapi_", "", prefix)
         cdf["fov"] = prefix
         bdf["fov"] = prefix
 
@@ -186,12 +187,6 @@ def stitch_cells(res_dir, cell_files, tile_size, margin):
 
     cells = cells[keep].copy()
 
-    cells["fov"] = cells["fov"].str.replace(
-        "^boost_dapi_",
-        "",
-        regex=True,
-    )
-
     return cells
 
 # =========================================================
@@ -224,6 +219,10 @@ def stitch_nuclei(res_dir, nucleus_files, tile_size, margin):
 
         ndf = pd.read_parquet(nfile)
         bdf = pd.read_parquet(bfile)
+
+        prefix = nfile.name.replace("_nuclei.parquet", "",)
+
+        prefix = re.sub(r"^boost_dapi_", "", prefix,)
 
         ndf["fov"] = prefix
         bdf["fov"] = prefix
@@ -353,12 +352,6 @@ def stitch_nuclei(res_dir, nucleus_files, tile_size, margin):
     )
 
     nuclei = nuclei[keep].copy()
-
-    nuclei["fov"] = nuclei["fov"].str.replace(
-        "^boost_dapi_",
-        "",
-        regex=True,
-    )
 
     return nuclei
 
