@@ -242,7 +242,7 @@ def process_cell(sub_df, alpha=2.0):
 
     score = R_bar
 
-    is_polarized = (
+    is_migratory = (
         p_value is not None
         and p_value < 0.05
         and score > 0.5
@@ -259,7 +259,7 @@ def process_cell(sub_df, alpha=2.0):
         "score": score,
         "Z": Z,
         "p_value": p_value,
-        "is_polarized": is_polarized,
+        "is_migratory": is_migratory,
         "N_eff": N_eff,
         "n_transcripts": len(tx),
     }
@@ -469,7 +469,7 @@ def main(
 # ARGUMENT PARSER
 # =========================================================
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Calculate transcript spatial polarization for each cell.")
+    parser = argparse.ArgumentParser(description="Calculate inferred migration directions for each cell.")
     parser.add_argument("--manifest", type=Path, required=True, help="TSV manifest containing sample_id and path columns.")
     parser.add_argument("--array_index", type=int, required=True, help="1-based LSF array index, typically $LSB_JOBINDEX.")
     args = parser.parse_args()
