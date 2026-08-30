@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 import pandas as pd
 warnings.filterwarnings("default")
+
 # =========================================================
 # HELPER FUNCTIONS
 # =========================================================
@@ -65,22 +66,11 @@ def ray_polygon_intersection(cx, cy, theta, boundary_xy):
         if not np.any(mask):
             continue
 
-        t = (
-            x1 * dy_edge
-            - y1 * dx_edge
-        ) / denom
+        t = (x1 * dy_edge- y1 * dx_edge) / denom
 
-        u = (
-            x1 * dy_ray
-            - y1 * dx_ray
-        ) / denom
+        u = (x1 * dy_ray- y1 * dx_ray) / denom
 
-        valid = (
-            (t > 0)
-            & (u >= 0)
-            & (u <= 1)
-            & mask
-        )
+        valid = ((t > 0)& (u >= 0)& (u <= 1)& mask)
 
         if np.any(valid):
             R_out[i] = np.min(
@@ -99,19 +89,13 @@ def fit_von_mises_weighted(theta, weights):
     if W == 0 or len(theta) < 5:
         return None, None, None
 
-    C = np.sum(
-        weights * np.cos(theta)
-    )
+    C = np.sum(weights * np.cos(theta))
 
-    S = np.sum(
-        weights * np.sin(theta)
-    )
+    S = np.sum(weights * np.sin(theta))
 
     mu = np.arctan2(S, C)
 
-    R = np.sqrt(
-        C**2 + S**2
-    )
+    R = np.sqrt(C**2 + S**2)
 
     R_bar = R / W
 

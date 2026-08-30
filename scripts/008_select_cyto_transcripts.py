@@ -91,12 +91,6 @@ def process_dataset(dataset_path, pixel_size):
 
     # =====================================================
     # SCALE TRANSCRIPTS
-    #
-    # Transcript x_location/y_location are in microns.
-    # Stitched cell/nucleus boundaries are in pixels.
-    #
-    # Therefore:
-    #     microns / microns_per_pixel = pixels
     # =====================================================
     tx["x"] = tx["x_location"] / pixel_size
     tx["y"] = tx["y_location"] / pixel_size
