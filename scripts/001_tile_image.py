@@ -13,7 +13,6 @@ warnings.filterwarnings("ignore", category=UserWarning)
 # =========================================================
 # MEMBRANE ENHANCEMENT
 # =========================================================
-
 def enhance_membrane(img):
     img = img.astype(np.float32)
     p1, p99 = np.percentile(img, (1, 99))
@@ -45,7 +44,6 @@ def generate_tile_coords(shape, crop_size=(1024, 1024), overlap=100):
     # -----------------------------------------------------
     # MAIN GRID
     # -----------------------------------------------------
-
     for y in range(0, h - crop_h + 1, step_y):
         for x in range(0, w - crop_w + 1, step_x):
             coords.append((fov_counter, y, x))
@@ -54,7 +52,6 @@ def generate_tile_coords(shape, crop_size=(1024, 1024), overlap=100):
     # -----------------------------------------------------
     # BOTTOM EDGE
     # -----------------------------------------------------
-
     if (h - crop_h) % step_y != 0:
         y = h - crop_h
         for x in range(0, w - crop_w + 1, step_x):
@@ -64,7 +61,6 @@ def generate_tile_coords(shape, crop_size=(1024, 1024), overlap=100):
     # -----------------------------------------------------
     # RIGHT EDGE
     # -----------------------------------------------------
-
     if (w - crop_w) % step_x != 0:
         x = w - crop_w
         for y in range(0, h - crop_h + 1, step_y):
@@ -74,7 +70,6 @@ def generate_tile_coords(shape, crop_size=(1024, 1024), overlap=100):
     # -----------------------------------------------------
     # BOTTOM RIGHT
     # -----------------------------------------------------
-
     if (h - crop_h) % step_y != 0 and (w - crop_w) % step_x != 0:
         coords.append((fov_counter, h - crop_h, w - crop_w))
 

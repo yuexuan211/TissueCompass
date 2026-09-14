@@ -126,43 +126,16 @@ def fit_von_mises_weighted(theta, weights):
 
     return mu, min(kappa, 100), R_bar
 
-def rayleigh_p_value_corrected(weights, R_bar):
-    W = np.sum(weights)
-    sum_w2 = np.sum(weights**2)
-
-    if sum_w2 == 0:
-        return None, None, None
-
-    N_eff = (
-        W**2 / sum_w2
-    )
-
-    Z = N_eff * R_bar**2
-
-    if N_eff < 50:
-        p_value = (
-            np.exp(-Z)
-            * (
-                1
-                + (2 * Z - Z**2)
-                / (4 * N_eff)
-                - (
-                    24 * Z
-                    - 132 * Z**2
-                    + 76 * Z**3
-                    - 9 * Z**4
-                )
-                / (288 * N_eff**2)
-            )
-        )
+def rayleigh_p_value(theta):
+    n = len(theta)
+    R_bar = np.abs(np.mean(np.exp(1j * theta)))
+    Z = n * R_bar**2
+    if n < 50:
+        p_value = np.exp(-Z) * (1 + (2 * Z - Z**2) / (4 * n) - (24 * Z - 132 * Z**2 + 76 * Z**3 - 9 * Z**4) / (288 * n**2))
     else:
         p_value = np.exp(-Z)
+    return Z, float(np.clip(p_value, 0, 1))
 
-    return (
-        Z,
-        float(np.clip(p_value, 0, 1)),
-        N_eff,
-    )
 
 def process_cell(sub_df, alpha=2.0):
     tx = sub_df["x_location"].values
@@ -233,16 +206,11 @@ def process_cell(sub_df, alpha=2.0):
     if mu is None:
         return None
 
-    Z, p_value, N_eff = (
-        rayleigh_p_value_corrected(
-            weights,
-            R_bar,
-        )
-    )
+    Z, p_value = rayleigh_p_value(theta)
 
     score = R_bar
 
-    is_migratory = (
+    is_migrating = (
         p_value is not None
         and p_value < 0.05
         and score > 0.5
@@ -259,8 +227,7 @@ def process_cell(sub_df, alpha=2.0):
         "score": score,
         "Z": Z,
         "p_value": p_value,
-        "is_migratory": is_migratory,
-        "N_eff": N_eff,
+        "is_migrating": is_migrating,
         "n_transcripts": len(tx),
     }
 
