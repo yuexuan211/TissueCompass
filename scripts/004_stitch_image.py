@@ -1,596 +1,101 @@
 #!/usr/bin/env python
-
-import argparse
-import re
-import warnings
+import argparse,re,warnings
 from pathlib import Path
-import numpy as np
-import pandas as pd
-
+import numpy as np,pandas as pd
 warnings.filterwarnings("default")
 
-# =========================================================
-# PARSE XY FROM FILENAME
-# =========================================================
-def parse_coords(fov_name):
-    match = re.search(r"y(\d+)_x(\d+)", fov_name)
-
-    if match is None:
-        raise ValueError(
-            f"Could not parse y/x coordinates from FOV name: {fov_name}"
-        )
-
-    y = int(match.group(1))
-    x = int(match.group(2))
-    return x, y
-
-# =========================================================
-# SHIFT BOUNDARY
-# =========================================================
-def shift_boundary(coords, dx, dy):
-    if coords is None:
-        return None
-    return [(x + dx, y + dy) for x, y in coords]
-
-# =========================================================
-# STITCH CELL DATA
-# =========================================================
-def stitch_cells(res_dir, cell_files, tile_size, margin):
-    centroid_list = []
-    boundary_list = []
-
-    left = margin
-    right = tile_size - margin
-    top = margin
-    bottom = tile_size - margin
-
-    for cfile in cell_files:
-        prefix = cfile.name.replace("_cells.parquet", "")
-        bfile = res_dir / f"{prefix}_cell_boundaries.parquet"
-
-        if not bfile.exists():
-            raise FileNotFoundError(
-                f"Missing cell boundary: {bfile}"
-            )
-
-        cdf = pd.read_parquet(cfile)
-        bdf = pd.read_parquet(bfile)
-        prefix = cfile.name.replace("_cells.parquet", "")
-        prefix = re.sub(r"^boost_dapi_", "", prefix)
-        cdf["fov"] = prefix
-        bdf["fov"] = prefix
-
-        centroid_list.append(cdf)
-        boundary_list.append(bdf)
-
-    if len(centroid_list) == 0:
-        raise RuntimeError(
-            "No valid cell tiles found."
-        )
-
-    cells = pd.concat(
-        centroid_list,
-        ignore_index=True,
-    )
-
-    cell_boundaries = pd.concat(
-        boundary_list,
-        ignore_index=True,
-    )
-
-    required_cell_columns = {
-        "cell_id",
-        "centroid_x",
-        "centroid_y",
-    }
-
-    missing = required_cell_columns - set(
-        cells.columns
-    )
-
-    if missing:
-        raise ValueError(
-            f"Cell parquet files are missing columns: "
-            f"{sorted(missing)}"
-        )
-
-    if "cell_id" not in cell_boundaries.columns:
-        raise ValueError(
-            "Cell boundary files are missing 'cell_id'."
-        )
-
-    if "cell_boundary" not in cell_boundaries.columns:
-        raise ValueError(
-            "Cell boundary files are missing 'cell_boundary'."
-        )
-
-    cells = cells.rename(
-        columns={
-            "centroid_x": "cell_centroid_x",
-            "centroid_y": "cell_centroid_y",
-        }
-    )
-
-    cells["cell_id"] = cells["cell_id"].astype(int)
-    cell_boundaries["cell_id"] = (
-        cell_boundaries["cell_id"].astype(int)
-    )
-
-    cells["cell_uid"] = (
-        cells["fov"]
-        + "_"
-        + cells["cell_id"].astype(str)
-    )
-
-    cell_boundaries["cell_uid"] = (
-        cell_boundaries["fov"]
-        + "_"
-        + cell_boundaries["cell_id"].astype(str)
-    )
-
-    cells = cells.merge(
-        cell_boundaries[
-            ["cell_uid", "cell_boundary"]
-        ],
-        on="cell_uid",
-        how="left",
-    )
-
-    missing_boundaries = (
-        cells["cell_boundary"].isna()
-    )
-
-    if missing_boundaries.any():
-        raise RuntimeError(
-            f"{missing_boundaries.sum()} cells are missing "
-            f"cell boundaries."
-        )
-
-    coords = cells["fov"].apply(parse_coords)
-
-    cells["x_offset"] = [
-        c[0] for c in coords
-    ]
-
-    cells["y_offset"] = [
-        c[1] for c in coords
-    ]
-
-    cells["global_x"] = (
-        cells["cell_centroid_x"]
-        + cells["x_offset"]
-    )
-
-    cells["global_y"] = (
-        cells["cell_centroid_y"]
-        + cells["y_offset"]
-    )
-
-    cells["cell_boundary_global"] = cells.apply(
-        lambda r: shift_boundary(
-            r["cell_boundary"],
-            r["x_offset"],
-            r["y_offset"],
-        ),
-        axis=1,
-    )
-
-    x = cells["cell_centroid_x"]
-    y = cells["cell_centroid_y"]
-
-    keep = (
-        (x > left)
-        & (x < right)
-        & (y > top)
-        & (y < bottom)
-    )
-
-    cells = cells[keep].copy()
-
-    return cells
-
-# =========================================================
-# STITCH NUCLEUS DATA
-# =========================================================
-def stitch_nuclei(res_dir, nucleus_files, tile_size, margin):
-    centroid_list = []
-    boundary_list = []
-
-    left = margin
-    right = tile_size - margin
-    top = margin
-    bottom = tile_size - margin
-
-    for nfile in nucleus_files:
-        prefix = nfile.name.replace(
-            "_nuclei.parquet",
-            "",
-        )
-
-        bfile = (
-            res_dir
-            / f"{prefix}_nucleus_boundaries.parquet"
-        )
-
-        if not bfile.exists():
-            raise FileNotFoundError(
-                f"Missing nucleus boundary: {bfile}"
-            )
-
-        ndf = pd.read_parquet(nfile)
-        bdf = pd.read_parquet(bfile)
-
-        prefix = nfile.name.replace("_nuclei.parquet", "",)
-
-        prefix = re.sub(r"^boost_dapi_", "", prefix,)
-
-        ndf["fov"] = prefix
-        bdf["fov"] = prefix
-
-        centroid_list.append(ndf)
-        boundary_list.append(bdf)
-
-    if len(centroid_list) == 0:
-        raise RuntimeError(
-            "No valid nucleus tiles found."
-        )
-
-    nuclei = pd.concat(
-        centroid_list,
-        ignore_index=True,
-    )
-
-    nucleus_boundaries = pd.concat(
-        boundary_list,
-        ignore_index=True,
-    )
-
-    required_nucleus_columns = {
-        "nucleus_id",
-        "centroid_x",
-        "centroid_y",
-    }
-
-    missing = (
-        required_nucleus_columns
-        - set(nuclei.columns)
-    )
-
-    if missing:
-        raise ValueError(
-            f"Nucleus parquet files are missing columns: "
-            f"{sorted(missing)}"
-        )
-
-    if "nucleus_id" not in nucleus_boundaries.columns:
-        raise ValueError(
-            "Nucleus boundary files are missing "
-            "'nucleus_id'."
-        )
-
-    if "nucleus_boundary" not in nucleus_boundaries.columns:
-        raise ValueError(
-            "Nucleus boundary files are missing "
-            "'nucleus_boundary'."
-        )
-
-    nuclei["nucleus_id"] = (
-        nuclei["nucleus_id"].astype(int)
-    )
-
-    nucleus_boundaries["nucleus_id"] = (
-        nucleus_boundaries["nucleus_id"].astype(int)
-    )
-
-    nuclei["nucleus_uid"] = (
-        nuclei["fov"]
-        + "_"
-        + nuclei["nucleus_id"].astype(str)
-    )
-
-    nucleus_boundaries["nucleus_uid"] = (
-        nucleus_boundaries["fov"]
-        + "_"
-        + nucleus_boundaries["nucleus_id"].astype(str)
-    )
-
-    nuclei = nuclei.merge(
-        nucleus_boundaries[
-            ["nucleus_uid", "nucleus_boundary"]
-        ],
-        on="nucleus_uid",
-        how="left",
-    )
-
-    missing_boundaries = (
-        nuclei["nucleus_boundary"].isna()
-    )
-
-    if missing_boundaries.any():
-        raise RuntimeError(
-            f"{missing_boundaries.sum()} nuclei are missing "
-            f"nucleus boundaries."
-        )
-
-    coords = nuclei["fov"].apply(parse_coords)
-
-    nuclei["x_offset"] = [
-        c[0] for c in coords
-    ]
-
-    nuclei["y_offset"] = [
-        c[1] for c in coords
-    ]
-
-    nuclei["global_x"] = (
-        nuclei["centroid_x"]
-        + nuclei["x_offset"]
-    )
-
-    nuclei["global_y"] = (
-        nuclei["centroid_y"]
-        + nuclei["y_offset"]
-    )
-
-    nuclei["nucleus_boundary_global"] = nuclei.apply(
-        lambda r: shift_boundary(
-            r["nucleus_boundary"],
-            r["x_offset"],
-            r["y_offset"],
-        ),
-        axis=1,
-    )
-
-    x = nuclei["centroid_x"]
-    y = nuclei["centroid_y"]
-
-    keep = (
-        (x > left)
-        & (x < right)
-        & (y > top)
-        & (y < bottom)
-    )
-
-    nuclei = nuclei[keep].copy()
-
-    return nuclei
-
-# =========================================================
-# PROCESS ONE DATASET
-# =========================================================
-def process_dataset(
-    sample_id,
-    dataset_path,
-    tile_size,
-    overlap,
-):
-    dataset_path = Path(dataset_path)
-
-    res_dir = dataset_path / "mesmer_results"
-
-    cell_out_path = (
-        dataset_path / "stitched_cells.parquet"
-    )
-
-    nucleus_out_path = (
-        dataset_path / "stitched_nuclei.parquet"
-    )
-
-    margin = overlap // 2
-
-    if not res_dir.is_dir():
-        raise FileNotFoundError(
-            f"mesmer_results not found for "
-            f"{sample_id}: {res_dir}"
-        )
-
-    if (
-        cell_out_path.exists()
-        and nucleus_out_path.exists()
-    ):
-        return
-
-    cell_files = sorted(
-        res_dir.glob("*_cells.parquet")
-    )
-
-    nucleus_files = sorted(
-        res_dir.glob("*_nuclei.parquet")
-    )
-
-    if len(cell_files) == 0:
-        raise FileNotFoundError(
-            f"No cell parquet files found for "
-            f"{sample_id} in {res_dir}"
-        )
-
-    if len(nucleus_files) == 0:
-        raise FileNotFoundError(
-            f"No nucleus parquet files found for "
-            f"{sample_id} in {res_dir}"
-        )
-
-    cells = stitch_cells(
-        res_dir,
-        cell_files,
-        tile_size,
-        margin,
-    )
-
-    nuclei = stitch_nuclei(
-        res_dir,
-        nucleus_files,
-        tile_size,
-        margin,
-    )
-
-    cells.to_parquet(
-        cell_out_path,
-        index=False,
-    )
-
-    nuclei.to_parquet(
-        nucleus_out_path,
-        index=False,
-    )
-
-    if not cell_out_path.exists():
-        raise RuntimeError(
-            f"Stitched cell output was not created: "
-            f"{cell_out_path}"
-        )
-
-    if not nucleus_out_path.exists():
-        raise RuntimeError(
-            f"Stitched nucleus output was not created: "
-            f"{nucleus_out_path}"
-        )
-
-# =========================================================
-# LOAD MANIFEST
-# =========================================================
-def load_manifest(manifest_path):
-    manifest_path = Path(manifest_path)
-
-    if not manifest_path.exists():
-        raise FileNotFoundError(
-            f"Manifest does not exist: {manifest_path}"
-        )
-
-    manifest = pd.read_csv(
-        manifest_path,
-        sep="\t",
-    )
-
-    required_columns = {
-        "sample_id",
-        "path",
-    }
-
-    missing = required_columns - set(
-        manifest.columns
-    )
-
-    if missing:
-        raise ValueError(
-            f"Manifest missing required columns: "
-            f"{sorted(missing)}"
-        )
-
-    manifest = manifest[
-        ["sample_id", "path"]
-    ].copy()
-
-    manifest["sample_id"] = (
-        manifest["sample_id"]
-        .astype(str)
-        .str.strip()
-    )
-
-    manifest["path"] = (
-        manifest["path"]
-        .astype(str)
-        .str.strip()
-    )
-
-    manifest = manifest[
-        (manifest["sample_id"] != "")
-        & (manifest["path"] != "")
-        & (manifest["sample_id"] != "nan")
-        & (manifest["path"] != "nan")
-    ].reset_index(drop=True)
-
-    if manifest.empty:
-        raise ValueError(
-            "Manifest contains no valid entries."
-        )
-
-    if manifest["sample_id"].duplicated().any():
-        duplicates = manifest.loc[
-            manifest["sample_id"].duplicated(),
-            "sample_id",
-        ].tolist()
-
-        raise ValueError(
-            f"Duplicate sample_id values in manifest: "
-            f"{duplicates}"
-        )
-
-    for path in manifest["path"]:
-        if not Path(path).is_dir():
-            raise FileNotFoundError(
-                f"Dataset directory does not exist: {path}"
-            )
-
-    return manifest
-
-# =========================================================
-# MAIN
-# =========================================================
-def main(
-    manifest_path,
-    array_index,
-    tile_size,
-    overlap,
-):
-    if array_index < 1:
-        raise ValueError(
-            "--array_index must be >= 1"
-        )
-
-    if tile_size <= 0:
-        raise ValueError(
-            "--tile_size must be > 0"
-        )
-
-    if overlap < 0:
-        raise ValueError(
-            "--overlap must be >= 0"
-        )
-
-    if overlap >= tile_size:
-        raise ValueError(
-            "--overlap must be smaller than tile_size"
-        )
-
-    manifest = load_manifest(
-        manifest_path
-    )
-
-    job_idx = array_index - 1
-
-    if job_idx >= len(manifest):
-        raise IndexError(
-            f"Array index {array_index} exceeds "
-            f"manifest entries ({len(manifest)})"
-        )
-
-    row = manifest.iloc[job_idx]
-
-    sample_id = row["sample_id"]
-    dataset_path = Path(row["path"])
-
-    if not dataset_path.is_dir():
-        raise FileNotFoundError(
-            f"Dataset path for '{sample_id}' "
-            f"does not exist: {dataset_path}"
-        )
-
-    process_dataset(
-        sample_id=sample_id,
-        dataset_path=dataset_path,
-        tile_size=tile_size,
-        overlap=overlap,
-    )
-
-# =========================================================
-# ARGUMENT PARSER
-# =========================================================
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Stitch Mesmer cell and nuclear segmentation results from overlapping tiles using a TSV manifest.")
-    parser.add_argument("--manifest", type=Path, required=True, help="TSV manifest containing sample_id and path columns.")
-    parser.add_argument("--array_index", type=int, required=True, help="1-based LSF array index, typically $LSB_JOBINDEX.")
-    parser.add_argument("--tile_size", type=int, default=1024, help="Tile size in pixels. Default: 1024.")
-    parser.add_argument("--overlap", type=int, default=100, help="Tile overlap in pixels. Default: 100.")
-    args = parser.parse_args()
-    main(manifest_path=args.manifest, array_index=args.array_index, tile_size=args.tile_size, overlap=args.overlap)
+def parse_coords(fov):
+    m=re.search(r"y(\d+)_x(\d+)",fov)
+    if m is None: raise ValueError(f"Could not parse y/x coordinates from FOV name: {fov}")
+    return int(m.group(2)),int(m.group(1))
+
+def shift_boundary(coords,dx,dy):
+    return None if coords is None else [(x+dx,y+dy) for x,y in coords]
+
+def stitch_cells(res_dir,files,tile_size,margin):
+    cl,bl=[],[]; valid_fovs=set()
+    for f in files:
+        prefix=f.name.replace("_cells.parquet","")
+        b=res_dir/f"{prefix}_cell_boundaries.parquet"
+        fov=re.sub(r"^boost_dapi_","",prefix)
+        if not b.exists():
+            print(f"[SKIP] {fov}: missing cell boundary (likely no cells)",flush=True)
+            continue
+        c=pd.read_parquet(f); bd=pd.read_parquet(b)
+        c["fov"]=fov; bd["fov"]=fov; cl.append(c); bl.append(bd); valid_fovs.add(fov)
+    if not cl: raise RuntimeError("No valid cell tiles found.")
+    cells=pd.concat(cl,ignore_index=True); bounds=pd.concat(bl,ignore_index=True)
+    req={"cell_id","centroid_x","centroid_y"}-set(cells.columns)
+    if req: raise ValueError(f"Cell parquet files are missing columns: {sorted(req)}")
+    if "cell_id" not in bounds or "cell_boundary" not in bounds: raise ValueError("Cell boundary files are missing required columns.")
+    cells=cells.rename(columns={"centroid_x":"cell_centroid_x","centroid_y":"cell_centroid_y"})
+    cells["cell_id"]=cells["cell_id"].astype(int); bounds["cell_id"]=bounds["cell_id"].astype(int)
+    cells["cell_uid"]=cells["fov"]+"_"+cells["cell_id"].astype(str)
+    bounds["cell_uid"]=bounds["fov"]+"_"+bounds["cell_id"].astype(str)
+    cells=cells.merge(bounds[["cell_uid","cell_boundary"]],on="cell_uid",how="left")
+    if cells["cell_boundary"].isna().any(): raise RuntimeError(f"{cells['cell_boundary'].isna().sum()} cells are missing cell boundaries.")
+    xy=cells["fov"].apply(parse_coords); cells["x_offset"]=[z[0] for z in xy]; cells["y_offset"]=[z[1] for z in xy]
+    cells["global_x"]=cells["cell_centroid_x"]+cells["x_offset"]; cells["global_y"]=cells["cell_centroid_y"]+cells["y_offset"]
+    cells["cell_boundary_global"]=cells.apply(lambda r:shift_boundary(r["cell_boundary"],r["x_offset"],r["y_offset"]),axis=1)
+    x,y=cells["cell_centroid_x"],cells["cell_centroid_y"]
+    return cells[(x>margin)&(x<tile_size-margin)&(y>margin)&(y<tile_size-margin)].copy(),valid_fovs
+
+def stitch_nuclei(res_dir,files,tile_size,margin,valid_fovs):
+    nl,bl=[],[]
+    for f in files:
+        prefix=f.name.replace("_nuclei.parquet",""); fov=re.sub(r"^boost_dapi_","",prefix)
+        if fov not in valid_fovs:
+            print(f"[SKIP] {fov}: excluded because cell boundary is missing",flush=True); continue
+        b=res_dir/f"{prefix}_nucleus_boundaries.parquet"
+        if not b.exists():
+            print(f"[SKIP] {fov}: missing nucleus boundary",flush=True); continue
+        n=pd.read_parquet(f); bd=pd.read_parquet(b); n["fov"]=fov; bd["fov"]=fov; nl.append(n); bl.append(bd)
+    if not nl: raise RuntimeError("No valid nucleus tiles found.")
+    nuclei=pd.concat(nl,ignore_index=True); bounds=pd.concat(bl,ignore_index=True)
+    req={"nucleus_id","centroid_x","centroid_y"}-set(nuclei.columns)
+    if req: raise ValueError(f"Nucleus parquet files are missing columns: {sorted(req)}")
+    if "nucleus_id" not in bounds or "nucleus_boundary" not in bounds: raise ValueError("Nucleus boundary files are missing required columns.")
+    nuclei["nucleus_id"]=nuclei["nucleus_id"].astype(int); bounds["nucleus_id"]=bounds["nucleus_id"].astype(int)
+    nuclei["nucleus_uid"]=nuclei["fov"]+"_"+nuclei["nucleus_id"].astype(str); bounds["nucleus_uid"]=bounds["fov"]+"_"+bounds["nucleus_id"].astype(str)
+    nuclei=nuclei.merge(bounds[["nucleus_uid","nucleus_boundary"]],on="nucleus_uid",how="left")
+    if nuclei["nucleus_boundary"].isna().any(): raise RuntimeError(f"{nuclei['nucleus_boundary'].isna().sum()} nuclei are missing nucleus boundaries.")
+    xy=nuclei["fov"].apply(parse_coords); nuclei["x_offset"]=[z[0] for z in xy]; nuclei["y_offset"]=[z[1] for z in xy]
+    nuclei["global_x"]=nuclei["centroid_x"]+nuclei["x_offset"]; nuclei["global_y"]=nuclei["centroid_y"]+nuclei["y_offset"]
+    nuclei["nucleus_boundary_global"]=nuclei.apply(lambda r:shift_boundary(r["nucleus_boundary"],r["x_offset"],r["y_offset"]),axis=1)
+    x,y=nuclei["centroid_x"],nuclei["centroid_y"]
+    return nuclei[(x>margin)&(x<tile_size-margin)&(y>margin)&(y<tile_size-margin)].copy()
+
+def load_manifest(p):
+    p=Path(p)
+    if not p.exists(): raise FileNotFoundError(f"Manifest does not exist: {p}")
+    m=pd.read_csv(p,sep="\t")
+    miss={"sample_id","path"}-set(m.columns)
+    if miss: raise ValueError(f"Manifest missing required columns: {sorted(miss)}")
+    m=m[["sample_id","path"]].copy(); m["sample_id"]=m["sample_id"].astype(str).str.strip(); m["path"]=m["path"].astype(str).str.strip()
+    m=m[(m["sample_id"]!="")&(m["path"]!="")&(m["sample_id"]!="nan")&(m["path"]!="nan")].reset_index(drop=True)
+    if m.empty: raise ValueError("Manifest contains no valid entries.")
+    if m["sample_id"].duplicated().any(): raise ValueError(f"Duplicate sample_id values: {m.loc[m['sample_id'].duplicated(),'sample_id'].tolist()}")
+    for p in m["path"]:
+        if not Path(p).is_dir(): raise FileNotFoundError(f"Dataset directory does not exist: {p}")
+    return m
+
+def main(manifest_path,array_index,tile_size,overlap):
+    if array_index<1 or tile_size<=0 or overlap<0 or overlap>=tile_size: raise ValueError("Invalid array_index, tile_size, or overlap.")
+    m=load_manifest(manifest_path); i=array_index-1
+    if i>=len(m): raise IndexError(f"Array index {array_index} exceeds manifest entries ({len(m)})")
+    sample,path=m.iloc[i]["sample_id"],Path(m.iloc[i]["path"]); r=path/"mesmer_results"
+    if not r.is_dir(): raise FileNotFoundError(f"mesmer_results not found for {sample}: {r}")
+    co=path/"stitched_cells.parquet"; no=path/"stitched_nuclei.parquet"
+    if co.exists() and no.exists(): return
+    cf=sorted(r.glob("*_cells.parquet")); nf=sorted(r.glob("*_nuclei.parquet"))
+    if not cf: raise FileNotFoundError(f"No cell parquet files found for {sample} in {r}")
+    if not nf: raise FileNotFoundError(f"No nucleus parquet files found for {sample} in {r}")
+    cells,valid=stitch_cells(r,cf,tile_size,overlap//2); nuclei=stitch_nuclei(r,nf,tile_size,overlap//2,valid)
+    cells.to_parquet(co,index=False); nuclei.to_parquet(no,index=False)
+    print(f"[DONE] {sample}: {len(cells)} cells, {len(nuclei)} nuclei, {len(valid)} valid FOVs",flush=True)
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--manifest",type=Path,required=True); p.add_argument("--array_index",type=int,required=True)
+    p.add_argument("--tile_size",type=int,default=1024); p.add_argument("--overlap",type=int,default=100)
+    a=p.parse_args(); main(a.manifest,a.array_index,a.tile_size,a.overlap)

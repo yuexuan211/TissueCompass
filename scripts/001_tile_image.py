@@ -79,8 +79,8 @@ def generate_tile_coords(shape, crop_size=(1024, 1024), overlap=100):
 # FIND INPUT IMAGES
 # =========================================================
 def find_input_images(dataset_path):
-    dapi_files = sorted([f for f in os.listdir(dataset_path) if f.endswith("ome.tif") and "ch0000_" in f])
-    mem_files = sorted([f for f in os.listdir(dataset_path) if f.endswith("ome.tif") and "ch0001_" in f])
+    dapi_files = sorted([f for f in os.listdir(dataset_path) if f.endswith("ome.tif") and "morphology_focus_0000" in f])
+    mem_files = sorted([f for f in os.listdir(dataset_path) if f.endswith("ome.tif") and "morphology_focus_0001" in f])
 
     if len(dapi_files) == 0:
         raise FileNotFoundError(f"No DAPI file found in {dataset_path}")
@@ -247,8 +247,8 @@ def main(manifest_path, array_index, n_jobs, crop_size, overlap):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate DAPI and enhanced membrane tiles from imaging datasets.")
     parser.add_argument("--manifest", type=Path, required=True, help="TSV manifest containing sample_id and path.")
-    parser.add_argument("--array_index", type=int, required=True, help="1-based global LSF job-array index. Usually $LSB_JOBINDEX.")
-    parser.add_argument("--n_jobs", type=int, default=50, help="Number of array jobs assigned to each dataset. Default: 50.")
+    parser.add_argument("--array_index", type=int, required=True, help="Usually $LSB_JOBINDEX.")
+    parser.add_argument("--n_jobs", type=int, default=50, help="Number of array jobs assigned to each dataset.")
     parser.add_argument("--crop_size", type=int, nargs=2, default=[1024, 1024], metavar=("HEIGHT", "WIDTH"), help="Tile size in pixels. Default: 1024 1024.")
     parser.add_argument("--overlap", type=int, default=100, help="Tile overlap in pixels. Default: 100.")
 

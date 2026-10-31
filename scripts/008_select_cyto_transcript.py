@@ -9,6 +9,7 @@ import pandas as pd
 from shapely.geometry import Polygon
 
 warnings.filterwarnings("default")
+
 # =========================================================
 # CREATE POLYGON
 # =========================================================
@@ -26,7 +27,6 @@ def make_polygon(coords):
         return polygon
     except Exception:
         return None
-
 
 # =========================================================
 # PROCESS ONE DATASET
@@ -126,9 +126,7 @@ def process_dataset(dataset_path, pixel_size):
     # BUILD GEODATAFRAMES
     # =====================================================
     gdf_tx = gpd.GeoDataFrame(tx, geometry=gpd.points_from_xy(tx["x"], tx["y"]), crs=None)
-
     gdf_cells = gpd.GeoDataFrame(cells[["cell_uid", "cell_poly"]], geometry="cell_poly", crs=None)
-
     gdf_nuclei = gpd.GeoDataFrame(nuclei[["nucleus_id", "nuc_poly"]], geometry="nuc_poly", crs=None)
 
     # =====================================================
@@ -215,13 +213,6 @@ def process_dataset(dataset_path, pixel_size):
     if not output_file.exists():
         raise RuntimeError(f"Output was not created: {output_file}")
 
-    print(f"[DONE] {dataset_path}")
-    print(f"       Input transcripts: {len(tx):,}")
-    print(f"       Cytoplasmic transcripts: {len(final):,}")
-    print(f"       Cells represented: {final['cell_uid'].nunique():,}")
-    print(f"       Output: {output_file}")
-
-
 # =========================================================
 # LOAD MANIFEST
 # =========================================================
@@ -263,7 +254,6 @@ def load_manifest(manifest_path):
 
     return manifest
 
-
 # =========================================================
 # MAIN
 # =========================================================
@@ -286,11 +276,7 @@ def main(manifest_path, pixel_size, array_index):
     if not dataset_path.is_dir():
         raise FileNotFoundError(f"Dataset directory for '{sample_id}' does not exist: {dataset_path}")
 
-    print(f"[START] sample={sample_id}")
-    print(f"[START] dataset={dataset_path}")
-
     process_dataset(dataset_path=dataset_path, pixel_size=pixel_size)
-
 
 # =========================================================
 # ARGUMENT PARSER
@@ -299,6 +285,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Assign filtered transcripts to stitched Mesmer cells and nuclei using global spatial polygons.")
     parser.add_argument("--manifest", type=Path, required=True, help="TSV manifest containing sample_id and path columns.")
     parser.add_argument("--pixel_size", type=float, default=0.2125, help="Microns per pixel used to convert transcript coordinates to pixels.")
-    parser.add_argument("--array_index", type=int, required=True, help="1-based LSF array index, typically $LSB_JOBINDEX.")
+    parser.add_argument("--array_index", type=int, required=True, help="Usually $LSB_JOBINDEX.")
     args = parser.parse_args()
     main(manifest_path=args.manifest, pixel_size=args.pixel_size, array_index=args.array_index)

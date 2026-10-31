@@ -9,7 +9,9 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 from shapely.geometry import Polygon, box
+
 warnings.filterwarnings("default")
+
 # =========================================================
 # FIX CELL BOUNDARY
 # =========================================================
@@ -68,14 +70,11 @@ def load_manifest(manifest_path):
     missing = required_columns - set(manifest.columns)
 
     if missing:
-        raise ValueError(
-            f"Manifest missing required columns: {sorted(missing)}"
-        )
+        raise ValueError(f"Manifest missing required columns: {sorted(missing)}")
 
     manifest = manifest[["sample_id", "path"]].copy()
     manifest["sample_id"] = manifest["sample_id"].astype(str).str.strip()
     manifest["path"] = manifest["path"].astype(str).str.strip()
-
     manifest = manifest[
         (manifest["sample_id"] != "")
         & (manifest["path"] != "")
@@ -87,20 +86,12 @@ def load_manifest(manifest_path):
         raise ValueError("Manifest contains no valid entries")
 
     if manifest["sample_id"].duplicated().any():
-        duplicates = manifest.loc[
-            manifest["sample_id"].duplicated(),
-            "sample_id",
-        ].tolist()
-
-        raise ValueError(
-            f"Duplicate sample_id values in manifest: {duplicates}"
-        )
+        duplicates = manifest.loc[manifest["sample_id"].duplicated(), "sample_id"].tolist()
+        raise ValueError(f"Duplicate sample_id values in manifest: {duplicates}")
 
     for path in manifest["path"]:
         if not Path(path).is_dir():
-            raise FileNotFoundError(
-                f"Dataset directory does not exist: {path}"
-            )
+            raise FileNotFoundError(f"Dataset directory does not exist: {path}")
 
     return manifest
 
@@ -108,12 +99,7 @@ def load_manifest(manifest_path):
 # LOAD CELLS
 # =========================================================
 def load_cells(seg_path):
-    cell_columns = [
-        "cell_uid",
-        "cell_boundary_global",
-        "global_x",
-        "global_y",
-    ]
+    cell_columns = ["cell_uid", "cell_boundary_global", "global_x", "global_y"]
 
     cells = pd.read_parquet(seg_path, columns=cell_columns)
     cells = cells[cells["cell_boundary_global"].notna()].copy()
@@ -140,15 +126,7 @@ def load_cells(seg_path):
     cells["_cell_row_id"] = np.arange(len(cells), dtype=np.int64)
 
     return gpd.GeoDataFrame(
-        cells[
-            [
-                "cell_uid",
-                "geometry",
-                "global_x",
-                "global_y",
-                "_cell_row_id",
-            ]
-        ],
+        cells[["cell_uid", "geometry", "global_x", "global_y", "_cell_row_id"]],
         geometry="geometry",
     )
 
@@ -168,9 +146,7 @@ def build_global_tiles(gdf_cells, tile_size, seg_path):
     ]
 
     if not tiles:
-        raise RuntimeError(
-            f"No spatial tiles generated for {seg_path.parent}"
-        )
+        raise RuntimeError(f"No spatial tiles generated for {seg_path.parent}")
 
     return tiles
 
@@ -194,71 +170,39 @@ def resolve_duplicate_transcripts(joined, cells_tile):
         return joined
 
     if "_cell_row_id" not in joined.columns:
-        raise RuntimeError(
-            "Spatial join did not preserve _cell_row_id."
-        )
+        raise RuntimeError("Spatial join did not preserve _cell_row_id.")
 
     px = joined.loc[dup_mask, "geometry"].x.to_numpy()
     py = joined.loc[dup_mask, "geometry"].y.to_numpy()
 
-    cell_ids = joined.loc[
-        dup_mask,
-        "_cell_row_id",
-    ].to_numpy()
+    cell_ids = joined.loc[dup_mask, "_cell_row_id"].to_numpy()
 
     cells_lookup = (
-        cells_tile[
-            [
-                "_cell_row_id",
-                "global_x",
-                "global_y",
-            ]
-        ]
+        cells_tile[["_cell_row_id", "global_x", "global_y"]]
         .drop_duplicates("_cell_row_id")
         .set_index("_cell_row_id")
     )
 
     try:
-        centroids = cells_lookup.loc[
-            cell_ids,
-            ["global_x", "global_y"],
-        ].to_numpy()
+        centroids = cells_lookup.loc[cell_ids, ["global_x", "global_y"]].to_numpy()
     except KeyError as e:
-        raise RuntimeError(
-            "Could not map _cell_row_id back to cell centroids."
-        ) from e
+        raise RuntimeError("Could not map _cell_row_id back to cell centroids.") from e
 
     cx = centroids[:, 0]
     cy = centroids[:, 1]
 
-    joined.loc[dup_mask, "centroid_dist"] = np.sqrt(
-        (px - cx) ** 2 + (py - cy) ** 2
-    )
+    joined.loc[dup_mask, "centroid_dist"] = np.sqrt((px - cx) ** 2 + (py - cy) ** 2)
 
-    return (
-        joined
-        .sort_values(["tx_id", "centroid_dist"])
-        .drop_duplicates("tx_id", keep="first")
-    )
+    return joined.sort_values(["tx_id", "centroid_dist"]).drop_duplicates("tx_id", keep="first")
 
 # =========================================================
 # PROCESS ONE GLOBAL TILE
 # =========================================================
-def process_global_tile(
-    pq_file,
-    tile,
-    gdf_cells,
-    cell_sindex,
-    pixel_size,
-    chunk_size,
-    out_path,
-):
+def process_global_tile(pq_file, tile, gdf_cells, cell_sindex, pixel_size, chunk_size, out_path):
     if out_path.exists():
         return
 
-    cell_idx = list(
-        cell_sindex.query(tile, predicate="intersects")
-    )
+    cell_idx = list(cell_sindex.query(tile, predicate="intersects"))
 
     if not cell_idx:
         return
@@ -269,18 +213,11 @@ def process_global_tile(
     for batch in pq_file.iter_batches(batch_size=chunk_size):
         tx = batch.to_pandas()
 
-        required_tx_columns = {
-            "x_location",
-            "y_location",
-            "feature_name",
-        }
-
+        required_tx_columns = {"x_location", "y_location", "feature_name"}
         missing = required_tx_columns - set(tx.columns)
 
         if missing:
-            raise ValueError(
-                f"Transcript parquet is missing columns: {sorted(missing)}"
-            )
+            raise ValueError(f"Transcript parquet is missing columns: {sorted(missing)}")
 
         tx["x_pixel"] = tx["x_location"] / pixel_size
         tx["y_pixel"] = tx["y_location"] / pixel_size
@@ -299,33 +236,20 @@ def process_global_tile(
 
         gdf_tx = gpd.GeoDataFrame(
             tx[["feature_name"]],
-            geometry=gpd.points_from_xy(
-                tx["x_pixel"],
-                tx["y_pixel"],
-            ),
+            geometry=gpd.points_from_xy(tx["x_pixel"], tx["y_pixel"]),
         )
 
-        joined = gpd.sjoin(
-            gdf_tx,
-            cells_tile,
-            how="inner",
-            predicate="intersects",
-        )
+        joined = gpd.sjoin(gdf_tx, cells_tile, how="inner", predicate="intersects")
 
         if joined.empty:
             continue
 
-        joined = resolve_duplicate_transcripts(
-            joined,
-            cells_tile,
-        )
+        joined = resolve_duplicate_transcripts(joined, cells_tile)
 
         if joined.empty:
             continue
 
-        grp = joined.value_counts(
-            ["cell_uid", "feature_name"]
-        )
+        grp = joined.value_counts(["cell_uid", "feature_name"])
 
         for (cell_uid, gene), count in grp.items():
             counts[(cell_uid, gene)] += int(count)
@@ -334,73 +258,47 @@ def process_global_tile(
         return
 
     df_out = pd.DataFrame(
-        [
-            (cell_uid, gene, count)
-            for (cell_uid, gene), count in counts.items()
-        ],
+        [(cell_uid, gene, count) for (cell_uid, gene), count in counts.items()],
         columns=["cell_uid", "gene", "count"],
     )
 
     df_out.to_parquet(out_path, index=False)
 
     if not out_path.exists():
-        raise RuntimeError(
-            f"Output was not created: {out_path}"
-        )
+        raise RuntimeError(f"Output was not created: {out_path}")
 
 # =========================================================
 # PROCESS ONE DATASET
 # =========================================================
 def process_dataset(
-    dataset_path,
-    pixel_size,
-    tile_size,
-    chunk_size,
-    out_dir_name,
-    task_idx,
-    n_jobs,
+    dataset_path, sample_id, pixel_size, tile_size,
+    chunk_size, out_dir_name, task_idx, n_jobs
 ):
     dataset_path = Path(dataset_path)
+    sample_id = str(sample_id).strip()
 
-    tx_files = sorted(
-        dataset_path.glob("*transcripts.parquet")
-    )
+    # Select the exact transcript file matching manifest sample_id
+    raw_tx_path = dataset_path / f"{sample_id}_transcripts.parquet"
 
-    if not tx_files:
+    if not raw_tx_path.is_file():
         raise FileNotFoundError(
-            f"No *transcripts.parquet found in {dataset_path}"
+            f"Expected transcript file not found: {raw_tx_path}"
         )
 
-    if len(tx_files) > 1:
-        raise RuntimeError(
-            f"Multiple transcript parquet files found in "
-            f"{dataset_path}: {[x.name for x in tx_files]}"
-        )
-
-    raw_tx_path = tx_files[0]
     out_dir = dataset_path / out_dir_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
     seg_path = dataset_path / "stitched_cells.parquet"
 
     if not seg_path.exists():
-        raise FileNotFoundError(
-            f"Missing cell segmentation: {seg_path}"
-        )
+        raise FileNotFoundError(f"Missing cell segmentation: {seg_path}")
 
     gdf_cells = load_cells(seg_path)
     cell_sindex = gdf_cells.sindex
 
-    tiles = build_global_tiles(
-        gdf_cells,
-        tile_size,
-        seg_path,
-    )
+    tiles = build_global_tiles(gdf_cells, tile_size, seg_path)
 
-    tile_indices = np.array_split(
-        np.arange(len(tiles)),
-        n_jobs,
-    )
+    tile_indices = np.array_split(np.arange(len(tiles)), n_jobs)
 
     if task_idx >= len(tile_indices):
         return
@@ -427,18 +325,11 @@ def process_dataset(
             out_path=out_path,
         )
 
+
 # =========================================================
 # MAIN
 # =========================================================
-def main(
-    manifest_path,
-    array_index,
-    n_jobs,
-    pixel_size,
-    tile_size,
-    chunk_size,
-    out_dir_name,
-):
+def main(manifest_path, array_index, n_jobs, pixel_size, tile_size, chunk_size, out_dir_name):
     if array_index < 1:
         raise ValueError("--array_index must be >= 1")
 
@@ -461,23 +352,17 @@ def main(
     task_idx = global_job_index % n_jobs
 
     if dataset_idx >= len(manifest):
-        raise IndexError(
-            f"Array index {array_index} maps to dataset index "
-            f"{dataset_idx}, but manifest contains "
-            f"only {len(manifest)} datasets."
-        )
+        raise IndexError(f"Array index {array_index} maps to dataset index {dataset_idx}, but manifest contains only {len(manifest)} datasets.")
 
     sample_id = str(manifest.iloc[dataset_idx]["sample_id"])
     dataset_path = Path(str(manifest.iloc[dataset_idx]["path"]))
 
     if not dataset_path.is_dir():
-        raise FileNotFoundError(
-            f"Dataset directory for '{sample_id}' "
-            f"does not exist: {dataset_path}"
-        )
+        raise FileNotFoundError(f"Dataset directory for '{sample_id}' does not exist: {dataset_path}")
 
     process_dataset(
         dataset_path=dataset_path,
+        sample_id=sample_id,
         pixel_size=pixel_size,
         tile_size=tile_size,
         chunk_size=chunk_size,
@@ -490,13 +375,13 @@ def main(
 # ARGUMENT PARSER
 # =========================================================
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Assign transcripts to segmented cells and generate cell × gene counts using parallel LSF array jobs.")
+    parser = argparse.ArgumentParser(description="Assign transcripts to segmented cells.")
     parser.add_argument("--manifest", type=Path, required=True, help="TSV manifest containing sample_id and path columns.")
-    parser.add_argument("--array_index", type=int, required=True, help="1-based global LSF array index, typically $LSB_JOBINDEX.")
+    parser.add_argument("--array_index", type=int, required=True, help="Usually $LSB_JOBINDEX.")
     parser.add_argument("--n_jobs", type=int, default=50, help="Number of LSF jobs assigned to each dataset. Default: 50.")
-    parser.add_argument("--pixel_size", type=float, default=0.2125, help="Microns/pixel used to convert transcript coordinates to pixel coordinates. Default: 0.2125.")
-    parser.add_argument("--tile_size", type=int, default=1000, help="Global spatial tile size in pixels. Default: 1000.")
-    parser.add_argument("--chunk_size", type=int, default=1_000_000, help="Number of transcript rows read per Parquet batch. Default: 1000000.")
+    parser.add_argument("--pixel_size", type=float, default=0.2125, help="Microns/pixel used to convert transcript coordinates to pixel coordinates.")
+    parser.add_argument("--tile_size", type=int, default=1000, help="Global spatial tile size in pixels.")
+    parser.add_argument("--chunk_size", type=int, default=1_000_000, help="Number of transcript rows read per Parquet batch.")
     parser.add_argument("--out_dir_name", default="tile_counts", help="Output directory inside each dataset. Default: tile_counts.")
     args = parser.parse_args()
     main(
