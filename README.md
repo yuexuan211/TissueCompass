@@ -1,6 +1,6 @@
 # DMICS
 
-**Directional Migration Inference from Cytoplasmic Signatures (DMICS)** is a computational framework for inferring single-cell migration directions from spatial transcriptomics data by integrating cellular architecture, subcellular transcript localization, and circular statistical modeling.
+**Directional Migration Inference from Cytoplasmic Signatures (DMICS)** is a computational framework for inferring single-cell migration directions from tissue datasets by integrating cellular architecture, subcellular transcript localization, and circular statistical modeling.
 
 ## Overview
 
@@ -38,34 +38,30 @@ conda activate DMICS
 ```
 
 The environment names in the activation commands should match the `name:` fields in the corresponding YAML files.
+
 ## High-Performance Computing (HPC)
 
-DMICS supports parallel processing of multiple spatial transcriptomics datasets using **IBM Spectrum LSF (Load Sharing Facility)** job arrays on high-performance computing (HPC) clusters.
+DMICS implements an **automated, dependency-aware HPC pipeline** using the Load Sharing Facility (LSF) job scheduler, enabling scalable and parallel analysis of multiple spatial transcriptomics datasets.
 
-The pipeline uses a manifest-based workflow to manage multiple datasets and distribute computational tasks across LSF job arrays, enabling scalable analysis of large spatial transcriptomics datasets.
+The pipeline employs a manifest-based job array strategy to distribute computational tasks across datasets while maintaining strict dependencies between sequential processing stages.
 
-### LSF Job Management
+### Automated Pipeline Execution
 
-The `lsf/` directory contains three shell scripts for managing job submission and execution:
+The workflow consists of nine sequential processing stages organized into three major components:
 
-| Script | Description |
-|---|---|
-| `submit_pipeline.sh` | Submits pipeline jobs to the LSF scheduler |
-| `run_job.sh` | Executes individual array tasks within the specified Conda environment |
-| `run_array.sh` | Provides job-array execution support |
+| Component | Scripts | Description |
+|---|---|---|
+| Cellular Architecture Extractor | `001`–`004` | Image processing, segmentation, and cellular architecture reconstruction |
+| Subcellular Transcript Mapper | `005`–`008` | Transcript assignment and subcellular transcript characterization |
+| Migration Direction Predictor | `009` | Single-cell migration direction inference |
 
-### Manifest-Based Dataset Processing
+**Dependency-aware execution:** Each processing stage is dependent on the successful completion of all required jobs from the preceding stage. Downstream stages are prevented from executing if any required upstream job fails, ensuring data integrity and preventing propagation of incomplete intermediate results.
 
-DMICS uses a tab-separated manifest file to specify the datasets to be processed.
+### Parallel Processing
 
-The manifest must contain the following columns:
+DMICS supports simultaneous processing of multiple datasets through LSF job arrays.
 
-| Column | Description |
-|---|---|
-| `sample_id` | Unique identifier for each dataset |
-| `path` | Path to the corresponding dataset |
-
-Example manifest (`manifest.tsv`):
+A tab-separated manifest file specifies the input datasets:
 
 ```text
 sample_id	path
@@ -74,52 +70,37 @@ sample_02	/path/to/sample_02
 sample_03	/path/to/sample_03
 ```
 
-### Parallel Execution
+Each dataset can be distributed across multiple array tasks, allowing computational workloads to be processed in parallel.
 
-Each Python script accepts standardized command-line arguments for distributed execution:
+The number of tasks per dataset is controlled by the `--n_jobs` parameter (default: 50).
 
-| Argument | Description |
+### LSF Job Management
+
+The `lsf/` directory contains three shell scripts:
+
+| Script | Description |
 |---|---|
-| `--manifest` | Path to the dataset manifest |
-| `--array_index` | LSF job-array index (`LSB_JOBINDEX`) |
-| `--n_jobs` | Number of array tasks allocated per dataset (default: 50) |
+| `submit_pipeline.sh` | Orchestrates pipeline submission and manages dependencies between stages |
+| `run_array.sh` | Supports execution of LSF job arrays |
+| `run_job.sh` | Executes individual computational tasks in the corresponding Conda environment |
 
-Individual scripts may provide additional parameters, such as tile dimensions and overlap settings during image preprocessing.
+### Execution Strategy
 
-For example:
+The pipeline combines two execution strategies:
 
-```bash
---crop_size 1024 1024 --overlap 100
-```
+- **Within-stage parallelization:** Multiple datasets and computational tasks are processed concurrently using LSF job arrays.
+- **Between-stage synchronization:** Each downstream stage begins only after all required tasks in the preceding stage have completed successfully.
 
-The `run_job.sh` script provides a common execution interface that activates the specified Conda environment and forwards the LSF array index and additional arguments to the corresponding Python script.
+This design enables efficient resource utilization while ensuring reliable execution of the complete analysis workflow.
 
-### Workflow Execution
+### Computing Environments
 
-The DMICS workflow is organized into three sequential components:
+Two Conda environments are used:
 
-**1. Cellular Architecture Extractor**
+- `preprocess.yml`: Scripts `001`–`002`
+- `DMICS.yml`: Scripts `003`–`009`
 
-Scripts `001`–`004` process tissue images, perform cell segmentation, and reconstruct cellular architecture.
-
-**2. Subcellular Transcript Mapper**
-
-Scripts `005`–`008` assign spatially resolved transcripts to cells and characterize their subcellular distributions.
-
-**3. Migration Direction Predictor**
-
-Script `009` applies circular statistical modeling to infer single-cell migration directions.
-
-The pipeline supports parallel execution of independent tasks within each processing stage. Sequential dependencies between stages must be preserved to ensure that downstream analyses use completed upstream results.
-
-### Computing Environment
-
-DMICS uses two Conda environments:
-
-- `preprocess.yml`: Required for scripts `001` and `002`.
-- `DMICS.yml`: Required for scripts `003`–`009`.
-
-The number of parallel tasks, memory requirements, and computational resources should be adjusted according to dataset size and the available HPC infrastructure.
+The LSF execution scripts automatically select the appropriate environment for each processing stage. The number of parallel tasks, memory requirements, and computational resources should be adjusted according to dataset size and the available HPC infrastructure.
 
 **Note:** DMICS is designed for LSF-based HPC execution. Users working with other schedulers, such as SLURM, may adapt the job submission scripts to their local computing environment.
 
