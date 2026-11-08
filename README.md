@@ -116,7 +116,7 @@ This component processes tissue images, identifies individual cells, and reconst
 |---|---|---|
 | 01 | `001_tile_image.py` | Tile tissue immunofluorescence (IF) images |
 | 02 | `002_seg.py` | Perform whole-cell segmentation using both membrane channel and nucleus channel |
-| 03 | `003_extract_boundary.py` | Extract cell morphological features, including cell boundaries, cell centroid and et al. |
+| 03 | `003_extract_boundary.py` | Extract cell morphological features |
 | 04 | `004_stitch_image.py` | Stitch image tiles and segmentation results |
 
 Activate the preprocessing environment:
@@ -233,14 +233,25 @@ DMICS/
 
 DMICS is designed to analyze spatial transcriptomics datasets containing:
 
-- Tissue IF images for cellular architecture reconstruction
-- Spatially resolved transcript coordinates and gene identities
-- Cell and nuclear segmentation information, where applicable
+- IF images: Images containing cell membrane and nuclear staining channels for reconstructing cellular architecture.
+For 10x Genomics Xenium, the required images are located in the morphology_focus/ directory:
+ch0000_dapi.ome.tif: DAPI nuclear staining.
+ch0001_atp1a1_e-cadherin_cd45.ome.tif: ATP1A1/E-Cadherin/CD45 membrane-associated staining.
+
+- Spatial transcript data: Transcript-level information containing spatial coordinates and gene identities.
+For Xenium, this information is provided in transcripts.parquet.
 
 ## Output
 
-DMICS generates inferred migration directions at single-cell resolution.
+DMICS infers cell migration directions at single-cell resolution. The output includes the following information for each cell:
 
+- Cell ID: Unique cell identifier within the whole tissue image.
+- Transcript coordinates: Spatial locations of transcripts associated with each cell.
+- Inferred migration direction: Dominant direction of migration, reported in both radians and degrees.
+- Directional enrichment score: Quantitative measure of transcript directional enrichment.
+- Weighted Rayleigh test p-value: Statistical significance of directional transcript enrichment.
+- Migration classification: Classification of cells as migrating or non-migrating based on directional enrichment.
+- Transcript count: Total number of cytoplasmic leading edge-associated transcripts assigned to each cell.
 
 ## Citation
 
