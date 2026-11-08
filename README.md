@@ -114,9 +114,9 @@ This component processes tissue images, identifies individual cells, and reconst
 
 | Step | Script | Description |
 |---|---|---|
-| 01 | `001_tile_image.py` | Tile tissue images |
-| 02 | `002_seg.py` | Perform image segmentation |
-| 03 | `003_extract_boundary.py` | Extract cell boundaries |
+| 01 | `001_tile_image.py` | Tile tissue immunofluorescence (IF) images |
+| 02 | `002_seg.py` | Perform whole-cell segmentation using both membrane channel and nucleus channel |
+| 03 | `003_extract_boundary.py` | Extract cell morphological features, including cell boundaries, cell centroid and et al. |
 | 04 | `004_stitch_image.py` | Stitch image tiles and segmentation results |
 
 Activate the preprocessing environment:
@@ -141,8 +141,8 @@ This component maps spatially resolved transcripts to individual cells and ident
 | Step | Script | Description |
 |---|---|---|
 | 05 | `005_assign_transcript.py` | Assign transcripts to individual cells |
-| 06 | `006_merge_transcript.py` | Merge transcript information |
-| 07 | `007_filter_leading_edge.py` | Filter leading edge-associated transcripts |
+| 06 | `006_merge_transcript.py` | Merge transcript information across the dataset|
+| 07 | `007_filter_leading_edge.py` | Filter for leading edge-associated transcripts |
 | 08 | `008_select_cyto_transcript.py` | Select cytoplasmic transcripts |
 
 Activate the DMICS environment:
@@ -233,17 +233,14 @@ DMICS/
 
 DMICS is designed to analyze spatial transcriptomics datasets containing:
 
-- Tissue images for cellular architecture reconstruction
+- Tissue IF images for cellular architecture reconstruction
 - Spatially resolved transcript coordinates and gene identities
 - Cell and nuclear segmentation information, where applicable
 
 ## Output
 
-DMICS generates inferred migration directions at single-cell resolution based on subcellular transcript distributions.
+DMICS generates inferred migration directions at single-cell resolution.
 
-The predicted directions can be used to investigate spatial patterns of cell migration and their relationships with the surrounding tissue microenvironment.
-
-**Note:** DMICS provides computationally inferred migration directions rather than direct measurements of cell movement.
 
 ## Citation
 
