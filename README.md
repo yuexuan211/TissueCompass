@@ -1,1 +1,1 @@
-# DMICS
+# TissueCompass
