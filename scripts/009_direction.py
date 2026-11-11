@@ -12,7 +12,7 @@ _GL_X, _GL_W = leggauss(16)
 _U_CANDIDATES = (50., 100., 200., 400., 800., 1600.)
 _U_MAX, _TAIL_TOL, _Z_CHECK = 2000., 1e-6, 3.3
 _BOUND_GRID = np.geomspace(5., 1e7, 400)
-COLS = ['cell_uid', 'direction_rad', 'direction_deg', 'R_bar', 'score', 'Z', 'p_value', 'is_migrating', 'n_transcripts']
+COLS = ['cell_uid', 'direction_rad', 'direction_deg', 'R_bar', 'score', 'Z', 'p_value', 'directionally_biased', 'n_transcripts']
 
 def parse_boundary(boundary):
     if boundary is None: return None
@@ -134,7 +134,7 @@ def process_cell(sub, alpha=2.):
     Z, p, _ = rayleigh_p_value_weighted(weights, R_bar)
     return {'cell_uid': str(sub['cell_uid'].iloc[0]), 'direction_rad': mu,
             'direction_deg': np.degrees(mu), 'R_bar': R_bar, 'score': R_bar,
-            'Z': Z, 'p_value': p, 'is_migrating': bool(p < 0.05 and R_bar > 0.5),
+            'Z': Z, 'p_value': p, 'directionally_biased': bool(p < 0.05 and R_bar > 0.5),
             'n_transcripts': len(sub)}
 
 def run_pipeline(input_path, output_path):
