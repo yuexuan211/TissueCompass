@@ -136,13 +136,13 @@ python scripts/004_stitch_image.py
 
 ### Component 2. Subcellular Transcript Mapper
 
-This component maps spatially resolved transcripts to individual cells and identifies cytoplasmic transcripts associated with the cellular leading edge.
+This component maps spatially resolved transcripts to individual cells and identifies cytoplasmic transcripts that encode directional signal.
 
 | Step | Script | Description |
 |---|---|---|
 | 05 | `005_assign_transcript.py` | Assign transcripts to individual cells |
 | 06 | `006_merge_transcript.py` | Merge transcript information across the dataset|
-| 07 | `007_filter_leading_edge.py` | Filter for leading edge-associated transcripts |
+| 07 | `007_filter_leading_edge.py` | Filter for direction-associated transcripts |
 | 08 | `008_select_cyto_transcript.py` | Select cytoplasmic transcripts |
 
 Activate the TissueCompass environment:
@@ -156,7 +156,7 @@ Execute the scripts sequentially:
 ```bash
 python scripts/005_assign_transcript.py
 python scripts/006_merge_transcript.py
-python scripts/007_filter_leading_edge.py
+python scripts/007_filter_directional_signal.py
 python scripts/008_select_cyto_transcript.py
 ```
 
@@ -195,7 +195,7 @@ Spatial Transcriptomics Data
 |                                      |
 | 005_assign_transcript.py             |
 | 006_merge_transcript.py              |
-| 007_filter_leading_edge.py           |
+| 007_filter_directional_signal.py           |
 | 008_select_cyto_transcript.py        |
 +--------------------------------------+
             |
@@ -221,7 +221,7 @@ TissueCompass/
 │   ├── 004_stitch_image.py
 │   ├── 005_assign_transcript.py
 │   ├── 006_merge_transcript.py
-│   ├── 007_filter_leading_edge.py
+│   ├── 007_filter_directional_signal.py
 │   ├── 008_select_cyto_transcript.py
 │   └── 009_direction.py
 ├── preprocess.yml
@@ -251,7 +251,7 @@ TissueCompass infers cell directional dynamics at single-cell resolution. The ou
 - Directional enrichment score: Quantitative measure of transcript directional enrichment.
 - Weighted Rayleigh test p-value: Statistical significance of directional transcript enrichment.
 - Directional dynamics classification: Classification of cells as directionally biased or directionally unbiased based on directional enrichment.
-- Transcript count: Total number of cytoplasmic leading edge-associated transcripts assigned to each cell.
+- Transcript count: Total number of cytoplasmic direction-associated transcripts assigned to each cell.
 
 ## Citation
 
