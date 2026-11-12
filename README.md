@@ -48,7 +48,7 @@ Place the following inputs directly inside one sample directory:
 | DAPI image | `ch0000_dapi.ome.tif` or `morphology_focus_0000.ome.tif` |
 | Membrane image | `ch0001_atp1a1_e-cadherin_cd45.ome.tif` or `morphology_focus_0001.ome.tif` |
 | Transcript table | `<sample_id>_transcripts.parquet`, containing `x_location`, `y_location`, and `feature_name` |
-| Direction dynamics-associated gene list | A text file with one gene name per line, supplied through `--gene_file` |
+| Directional dynamics-associated gene list | A text file with one gene name per line, supplied through `--gene_file` |
 
 If your morphology data uses different image names or stores images in a `morphology_focus/` subdirectory, copy or link the appropriate channels into the sample directory using the names above. The image reader uses the first TIFF page and expects a 2D image for each channel.
 
@@ -64,7 +64,7 @@ Run the following commands from the repository root in a Bash-compatible termina
 DATASET_PATH="/path/to/sample_01"
 SAMPLE_ID="sample_01"
 MODEL_PATH="/path/to/Mesmer_saved_model"
-GENE_FILE="/path/to/direction_dynamics_associated_transcripts.txt"
+GENE_FILE="/path/to/directional_dynamics_associated_transcripts.txt"
 PIXEL_SIZE="<micrometers_per_pixel_from_image_metadata>"
 ```
 
