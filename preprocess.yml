@@ -1,0 +1,21 @@
+name: preprocess
+
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.10.15
+  - pip
+  - pandas=2.2.3
+
+  - pip:
+      - numpy==1.23.5
+      - scipy==1.14.1
+      - tensorflow-cpu==2.8.0
+      - keras==2.8.0
+      - deepcell==0.12.10
+      - deepcell-toolbox==0.12.1
+      - scikit-image==0.24.0
+      - tifffile==2024.9.20
+      - imagecodecs==2025.3.30
+      - h5py==3.12.1

@@ -1,0 +1,16 @@
+name: TissueCompass
+
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.10
+  - numpy
+  - pandas
+  - scipy
+  - geopandas
+  - shapely
+  - pyarrow
+  - anndata
+  - h5py
+  - pip
