@@ -61,10 +61,10 @@ Transcript coordinates must be in micrometers and aligned with the image coordin
 Run the following commands from the repository root in a Bash-compatible terminal. Replace the example paths with your actual paths and keep the same terminal session for subsequent steps.
 
 ```bash
-DATASET_PATH="/absolute/path/to/sample_01"
+DATASET_PATH="/path/to/sample_01"
 SAMPLE_ID="sample_01"
-MODEL_PATH="/absolute/path/to/Mesmer_saved_model"
-GENE_FILE="/absolute/path/to/leading.txt"
+MODEL_PATH="/path/to/Mesmer_saved_model"
+GENE_FILE="/path/to/direction_dynamics_associated_transcripts.txt"
 PIXEL_SIZE="0.2125"
 ```
 
