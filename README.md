@@ -245,24 +245,7 @@ Cells require at least five selected cytoplasmic transcripts, a valid boundary w
 | `directionally_biased` | `True` when `p_value < 0.05` and `R_bar > 0.5` |
 | `n_transcripts` | Number of selected cytoplasmic transcripts for the cell |
 
-Directions use the image coordinate system: positive x points right, and positive y follows the image y-axis, typically downward. P-values are not adjusted for multiple testing. Inferred directional bias is not a direct measurement of cell movement.
-
-## Rerunning the workflow
-
-The scripts have different existing-output behaviors:
-
-| Step | Existing-output behavior |
-|---|---|
-| 001 | Rewrites generated tile files |
-| 002 | Skips a tile when all four segmentation and feature outputs exist |
-| 003 | Skips a tile when both boundary outputs exist |
-| 004 | Skips when both stitched outputs exist |
-| 005 | Skips existing per-region count files |
-| 006 | Skips when `adata.h5ad` exists |
-| 007–008 | Rewrites the corresponding output |
-| 009 | Skips when `cell_directions_update.parquet` exists |
-
-When changing inputs or parameters, use a fresh sample working directory or remove the affected intermediate outputs before rerunning dependent steps. Existing output files are not checked for parameter compatibility. Stop and resolve any error before continuing to the next command.
+Directions use the image coordinate system: positive x points right, and positive y follows the image y-axis, typically downward.
 
 ## Citation
 
