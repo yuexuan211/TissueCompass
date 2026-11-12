@@ -37,7 +37,7 @@ The commands below assume the YAML environment names are `preprocess` and `Tissu
 | `preprocess` | 001–002 |
 | `TissueCompass` | 003–009 |
 
-Step 002 additionally requires a local Mesmer TensorFlow SavedModel directory compatible with the installed TensorFlow/DeepCell environment. Supply this directory through `--model_path`; the script does not download the model.
+Step 002 additionally requires a local Mesmer TensorFlow SavedModel directory compatible with the installed TensorFlow/DeepCell environment. This script does not download the pretrained Mesmer model automatically. Please refer to the [DeepCell repository](https://github.com/vanvalenlab/deepcell-tf) for instructions on obtaining the model (Greenwald et al., Nature Biotechnology, 2022), and provide the local model directory using --model_path.
 
 ## Prepare the inputs
 
