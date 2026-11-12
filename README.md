@@ -45,12 +45,12 @@ Place the following inputs directly inside one sample directory:
 
 | Input | Required filename or format |
 |---|---|
-| DAPI image | `ch0000_dapi.ome.tif` or `morphology_focus_0000` |
-| Membrane image | `ch0001_atp1a1_e-cadherin_cd45.ome.tif` or `morphology_focus_0001` |
+| DAPI image | `ch0000_dapi.ome.tif` or `morphology_focus_0000.ome.tif` |
+| Membrane image | `ch0001_atp1a1_e-cadherin_cd45.ome.tif` or `morphology_focus_0001.ome.tif` |
 | Transcript table | `<sample_id>_transcripts.parquet`, containing `x_location`, `y_location`, and `feature_name` |
 | Direction dynamics-associated gene list | A text file with one gene name per line, supplied through `--gene_file` |
 
-The image search is not recursive. If your Xenium export uses different image names or stores images in a `morphology_focus/` subdirectory, copy or link the appropriate channels into the sample directory using the names above. The image reader uses the first TIFF page and expects a 2D image for each channel.
+If your morphology data uses different image names or stores images in a `morphology_focus/` subdirectory, copy or link the appropriate channels into the sample directory using the names above. The image reader uses the first TIFF page and expects a 2D image for each channel.
 
 **The sample ID must match the sample directory name**. For example, directory `/data/sample_01` should contain `sample_01_transcripts.parquet`. Step 005 uses `--sample_id`, while step 007 derives the transcript filename from the directory name. Copy or rename a source `transcripts.parquet` accordingly.
 
@@ -70,7 +70,7 @@ PIXEL_SIZE="<micrometers_per_pixel_from_image_metadata>"
 
 ## Component 1: Cellular Architecture Extractor
 
-### Step 001: Generate overlapping image tiles
+### Step 001: Generate image tiles
 
 Activate the preprocessing environment and generate paired DAPI and enhanced membrane tiles:
 
@@ -79,16 +79,14 @@ conda activate preprocess
 
 python scripts/001_tile_image.py \
     --dataset_path "$DATASET_PATH" \
-    --crop_size 1024 1024 \
-    --overlap 100
+    --crop_size <tile_height_pixels> <tile_width_pixels> \
+    --overlap <overlap_pixels>
 ```
 
 Outputs inside the sample directory:
 
 - `boost_dapi_tile/`: DAPI tiles saved as float32.
 - `boost_membrane_tile/`: Enhanced membrane tiles saved as float32.
-
-The default tiles are 1024 × 1024 pixels with a nominal overlap of 100 pixels. Edge tiles are positioned to cover the image boundary and can have larger overlaps. Only the membrane channel is enhanced.
 
 ### Step 002: Segment cells and nuclei
 
@@ -105,7 +103,7 @@ Segmentation runs on the CPU. Outputs are saved in `mesmer_results/`:
 - `*_cells.tif` and `*_nuclei.tif`: Segmentation masks.
 - `*_cells.parquet` and `*_nuclei.parquet`: Morphological features and tile-local centroids.
 
-Tiles are skipped if either image channel has a maximum intensity of zero or if either segmentation contains no labeled objects. A tile with all four output files already present is also skipped.
+Tiles are skipped if either image channel has a maximum intensity of zero or if either segmentation contains no labeled objects.
 
 ### Step 003: Extract cell and nuclear boundaries
 
@@ -130,8 +128,8 @@ Boundary coordinates are tile-local `(x, y)` pixel coordinates. Morphological fe
 ```bash
 python scripts/004_stitch_image.py \
     --dataset_path "$DATASET_PATH" \
-    --tile_size 1024 \
-    --overlap 100
+    --tile_size <tile_size_pixels> \
+    --overlap <overlap_pixels>
 ```
 
 Use the same tile size and overlap as step 001. This stitching script assumes square tiles.
@@ -140,8 +138,6 @@ This step adds tile offsets to centroids and boundaries and retains objects whos
 
 - `stitched_cells.parquet`
 - `stitched_nuclei.parquet`
-
-This is a centroid-margin filter, not geometric duplicate removal. Larger overlaps at image edges can retain duplicate objects, and the outer image margin is also excluded.
 
 ## Component 2: Subcellular Transcript Mapper
 
@@ -154,8 +150,8 @@ python scripts/005_assign_transcript.py \
     --dataset_path "$DATASET_PATH" \
     --sample_id "$SAMPLE_ID" \
     --pixel_size "$PIXEL_SIZE" \
-    --tile_size 1000 \
-    --chunk_size 1000000 \
+    --tile_size <spatial_tile_size_pixels> \
+    --chunk_size <transcript_rows_per_batch> \
     --out_dir_name tile_counts
 ```
 
@@ -165,7 +161,7 @@ This step converts transcript coordinates from micrometers to pixels, assigns tr
 
 Outputs are `tile_counts/tile_*.parquet`, with columns `cell_uid`, `gene`, and `count`.
 
-Here, `--tile_size 1000` defines computational regions for transcript assignment; it does not need to match the image tile size. `--chunk_size` controls the number of transcript rows read per batch. The current implementation rereads the transcript table for each computational region.
+Here, `--tile_size` defines computational regions for transcript assignment; it does not need to match the image tile size. `--chunk_size` controls the number of transcript rows read per batch. The current implementation rereads the transcript table for each computational region.
 
 Keep `--out_dir_name tile_counts` when using step 006 as provided.
 
@@ -182,8 +178,6 @@ This step combines `tile_counts/tile_*.parquet`, sums repeated cell–gene pairs
 - `adata.obs_names`: Cell UIDs.
 - `adata.var_names`: Gene names.
 
-Cells without assigned counts are not added to the matrix. This step does not normalize counts or add spatial metadata.
-
 ### Step 007: Filter directional dynamics-associated transcripts
 
 ```bash
@@ -192,7 +186,7 @@ python scripts/007_filter_directional_dynamics.py \
     --gene_file "$GENE_FILE"
 ```
 
-This step reads `<sample_directory_name>_transcripts.parquet` and retains genes listed in the supplied text file. Gene names are stripped of surrounding whitespace and converted to uppercase for matching; retained gene names are also written in uppercase.
+This step reads `<sample_directory_name>_transcripts.parquet` and retains genes listed in the supplied text file.
 
 Output: `filtered_transcripts.parquet`.
 
@@ -214,8 +208,6 @@ This step retains transcripts strictly inside a cell polygon and outside all nuc
 
 Output: `math.parquet`. Its `x_location` and `y_location` columns are in **pixels**, as are the cell centroids and boundaries used in step 009.
 
-This step uses the first matching cell when multiple cell polygons contain a transcript; it does not use the nearest-centroid rule from step 005. Points exactly on polygon boundaries do not satisfy the `within` predicate.
-
 ## Component 3: Directional Dynamics Predictor
 
 ### Step 009: Infer single-cell directional dynamics
@@ -229,9 +221,7 @@ Input: `math.parquet`.
 
 Output: `cell_directions.parquet`.
 
-The script weights each transcript using its normalized radial distance from the cell centroid to the cell boundary, with exponent `alpha=2`. It calculates the weighted mean direction, mean resultant length, and weighted Rayleigh p-value using the supplied statistical implementation.
-
-Cells require at least five selected cytoplasmic transcripts, a valid boundary with at least ten coordinate points, and at least two positive transcript weights. Cells failing these checks are omitted from the output.
+The script weights each transcript using its normalized radial distance from the cell centroid to the cell boundary. It calculates the weighted mean direction, mean resultant length, and weighted Rayleigh p-value using the supplied statistical implementation.
 
 | Column | Description |
 |---|---|
