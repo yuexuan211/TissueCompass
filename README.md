@@ -45,16 +45,16 @@ Place the following inputs directly inside one sample directory:
 
 | Input | Required filename or format |
 |---|---|
-| DAPI image | One filename containing `morphology_focus_0000` and ending in `ome.tif`, for example `morphology_focus_0000.ome.tif` |
-| Membrane image | One filename containing `morphology_focus_0001` and ending in `ome.tif`, for example `morphology_focus_0001.ome.tif` |
+| DAPI image | `ch0000_dapi.ome.tif` or `morphology_focus_0000` |
+| Membrane image | `ch0001_atp1a1_e-cadherin_cd45.ome.tif` or `morphology_focus_0001` |
 | Transcript table | `<sample_id>_transcripts.parquet`, containing `x_location`, `y_location`, and `feature_name` |
-| Direction-associated gene list | A text file with one gene name per line, supplied through `--gene_file` |
+| Direction dynamics-associated gene list | A text file with one gene name per line, supplied through `--gene_file` |
 
 The image search is not recursive. If your Xenium export uses different image names or stores images in a `morphology_focus/` subdirectory, copy or link the appropriate channels into the sample directory using the names above. The image reader uses the first TIFF page and expects a 2D image for each channel.
 
 **The sample ID must match the sample directory name**. For example, directory `/data/sample_01` should contain `sample_01_transcripts.parquet`. Step 005 uses `--sample_id`, while step 007 derives the transcript filename from the directory name. Copy or rename a source `transcripts.parquet` accordingly.
 
-Transcript coordinates must be in micrometers and aligned with the image coordinates. The workflow uses **0.2125 µm/pixel**. Steps 005 and 008 expose `--pixel_size`; step 002 currently sets `image_mpp=0.2125` inside the script. If your image resolution differs, update that setting and use the matching pixel size in both transcript-processing steps.
+Transcript coordinates must be in micrometers and aligned with the image coordinates. The pixel size should match the imaging platform and image resolution. For example, Xenium images use 0.2125 µm/pixel. For other platforms, use the appropriate micrometers-per-pixel value from the image metadata. Apply this value consistently to --pixel_size in steps 005 and 008 and image_mpp in step 002.
 
 ## Configure the sample
 
@@ -65,7 +65,7 @@ DATASET_PATH="/path/to/sample_01"
 SAMPLE_ID="sample_01"
 MODEL_PATH="/path/to/Mesmer_saved_model"
 GENE_FILE="/path/to/direction_dynamics_associated_transcripts.txt"
-PIXEL_SIZE="0.2125"
+PIXEL_SIZE="<micrometers_per_pixel_from_image_metadata>"
 ```
 
 ## Component 1: Cellular Architecture Extractor
@@ -184,10 +184,10 @@ This step combines `tile_counts/tile_*.parquet`, sums repeated cell–gene pairs
 
 Cells without assigned counts are not added to the matrix. This step does not normalize counts or add spatial metadata.
 
-### Step 007: Filter direction-associated transcripts
+### Step 007: Filter directional dynamics-associated transcripts
 
 ```bash
-python scripts/007_filter_directional_signal.py \
+python scripts/007_filter_directional_dynamics.py \
     --dataset_path "$DATASET_PATH" \
     --gene_file "$GENE_FILE"
 ```
@@ -227,7 +227,7 @@ python scripts/009_direction.py \
 
 Input: `math.parquet`.
 
-Output: `cell_directions_update.parquet`.
+Output: `cell_directions.parquet`.
 
 The script weights each transcript using its normalized radial distance from the cell centroid to the cell boundary, with exponent `alpha=2`. It calculates the weighted mean direction, mean resultant length, and weighted Rayleigh p-value using the supplied statistical implementation.
 
