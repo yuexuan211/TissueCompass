@@ -58,7 +58,7 @@ Transcript coordinates must be in micrometers and aligned with the image coordin
 
 ## Demo dataset
 
-The **10x Genomics Fresh Frozen Human Ovarian Adenocarcinoma with 5K Human Pan Tissue and Pathways Panel** dataset can be used as an example input for TissueCompass.
+The [10x Genomics Fresh Frozen Human Ovarian Adenocarcinoma with 5K Human Pan Tissue and Pathways Panel dataset](https://www.10xgenomics.com/datasets/xenium-prime-fresh-frozen-human-ovary) can be used as an example input for TissueCompass.
 
 Download and extract the dataset, including the following files:
 
