@@ -56,6 +56,41 @@ If your morphology data uses different image names or stores images in a `morpho
 
 Transcript coordinates must be in micrometers and aligned with the image coordinates. The pixel size should match the imaging platform and image resolution. For example, Xenium images use 0.2125 µm/pixel. For other platforms, use the appropriate micrometers-per-pixel value from the image metadata. Apply this value consistently to --pixel_size in steps 005 and 008 and image_mpp in step 002.
 
+## Demo dataset
+
+The **10x Genomics Fresh Frozen Human Ovarian Adenocarcinoma with 5K Human Pan Tissue and Pathways Panel** dataset can be used as an example input for TissueCompass.
+
+Download and extract the dataset, including the following files:
+
+| Input | File in the downloaded dataset |
+|---|---|
+| DAPI image | `morphology_focus/ch0000_dapi.ome.tif` |
+| Membrane image | `morphology_focus/ch0001_atp1a1_cd45_e-cadherin.ome.tif` |
+| Transcript table | `transcripts.parquet` |
+
+Run the following commands from the TissueCompass repository root to create a sample directory and link the required inputs. Replace `SOURCE_DIR` with the absolute path to the extracted dataset.
+
+```bash
+SOURCE_DIR="/path/to/extracted_dataset"
+SAMPLE_ID="ovarian"
+DATASET_PATH="$PWD/demo_data/$SAMPLE_ID"
+
+mkdir -p "$DATASET_PATH"
+
+ln -s "$SOURCE_DIR/morphology_focus/ch0000_dapi.ome.tif" \
+    "$DATASET_PATH/ch0000_dapi.ome.tif"
+
+ln -s "$SOURCE_DIR/morphology_focus/ch0001_atp1a1_cd45_e-cadherin.ome.tif" \
+    "$DATASET_PATH/ch0001_atp1a1_e-cadherin_cd45.ome.tif"
+
+ln -s "$SOURCE_DIR/transcripts.parquet" \
+    "$DATASET_PATH/${SAMPLE_ID}_transcripts.parquet"
+```
+
+The membrane image is linked under the filename expected by TissueCompass, and the transcript filename matches the sample directory name.
+
+Keep these `DATASET_PATH` and `SAMPLE_ID` values when configuring the sample below. Specify the local Mesmer model, directional dynamics-associated gene list, and pixel size from the image metadata, then run steps 001–009.
+
 ## Configure the sample
 
 Run the following commands from the repository root in a Bash-compatible terminal. Replace the example paths with your actual paths and keep the same terminal session for subsequent steps.
