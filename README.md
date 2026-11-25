@@ -1,6 +1,6 @@
 # TissueCompass
 
-**TissueCompass** is a computational framework for inferring single-cell directional dynamics from tissue datasets by integrating cellular architecture, subcellular transcript localization, and circular statistical modeling.
+**TissueCompass** is a computational framework for inferring single-cell directionality from tissue datasets by integrating cellular architecture, subcellular transcript localization, and circular statistical modeling.
 
 ![TissueCompass workflow](images/TissueCompass.png)
 
@@ -10,7 +10,7 @@ TissueCompass consists of three sequential computational components:
 
 1. **Cellular Architecture Extractor:** Segments cells and nuclei and reconstructs their spatial architecture.
 2. **Subcellular Transcript Mapper:** Assigns spatially resolved transcripts to cells and identifies cytoplasmic transcripts from a selected gene list.
-3. **Directional Dynamics Predictor:** Uses circular statistical modeling to infer directional bias from subcellular transcript distributions.
+3. **Cellular Directionality Predictor:** Uses circular statistical modeling to infer directional bias from subcellular transcript distributions.
 
 The workflow contains nine scripts, executed sequentially to process one sample.
 
@@ -48,7 +48,7 @@ Place the following inputs directly inside one sample directory:
 | DAPI image | `ch0000_dapi.ome.tif` or `morphology_focus_0000.ome.tif` |
 | Membrane image | `ch0001_atp1a1_e-cadherin_cd45.ome.tif` or `morphology_focus_0001.ome.tif` |
 | Transcript table | `<sample_id>_transcripts.parquet`, containing `x_location`, `y_location`, and `feature_name` |
-| Directional dynamics-associated gene list | A text file with one gene name per line, supplied through `--gene_file` |
+| Directionality-associated gene list | A text file with one gene name per line, supplied through `--gene_file` |
 
 If your morphology data uses different image names or stores images in a `morphology_focus/` subdirectory, copy or link the appropriate channels into the sample directory using the names above. The image reader uses the first TIFF page and expects a 2D image for each channel.
 
@@ -89,7 +89,7 @@ ln -s "$SOURCE_DIR/transcripts.parquet" \
 
 The membrane image is linked under the filename expected by TissueCompass, and the transcript filename matches the sample directory name.
 
-Keep these `DATASET_PATH` and `SAMPLE_ID` values when configuring the sample below. Specify the local Mesmer model, directional dynamics-associated gene list, and pixel size from the image metadata, then run steps 001–009.
+Keep these `DATASET_PATH` and `SAMPLE_ID` values when configuring the sample below. Specify the local Mesmer model, directionality-associated gene list, and pixel size from the image metadata, then run steps 001–009.
 
 ## Configure the sample
 
@@ -99,7 +99,7 @@ Run the following commands from the repository root in a Bash-compatible termina
 DATASET_PATH="/path/to/sample_01"
 SAMPLE_ID="sample_01"
 MODEL_PATH="/path/to/Mesmer_saved_model"
-GENE_FILE="/path/to/directional_dynamics_associated_transcripts.txt"
+GENE_FILE="/path/to/directionality_associated_transcripts.txt"
 PIXEL_SIZE="<micrometers_per_pixel_from_image_metadata>"
 ```
 
@@ -213,10 +213,10 @@ This step combines `tile_counts/tile_*.parquet`, sums repeated cell–gene pairs
 - `adata.obs_names`: Cell UIDs.
 - `adata.var_names`: Gene names.
 
-### Step 007: Filter directional dynamics-associated transcripts
+### Step 007: Filter directionality-associated transcripts
 
 ```bash
-python scripts/007_filter_directional_dynamics.py \
+python scripts/007_filter_directionality.py \
     --dataset_path "$DATASET_PATH" \
     --gene_file "$GENE_FILE"
 ```
@@ -243,9 +243,9 @@ This step retains transcripts strictly inside a cell polygon and outside all nuc
 
 Output: `math.parquet`. Its `x_location` and `y_location` columns are in **pixels**, as are the cell centroids and boundaries used in step 009.
 
-## Component 3: Directional Dynamics Predictor
+## Component 3: Cellular Directionality Predictor
 
-### Step 009: Infer single-cell directional dynamics
+### Step 009: Infer single-cell directionality
 
 ```bash
 python scripts/009_direction.py \

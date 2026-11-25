@@ -155,7 +155,7 @@ def main(dataset_path):
     run_pipeline(inp, out)
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Infer single-cell directional dynamics.')
+    parser = argparse.ArgumentParser(description='Infer single-cell directionality.')
     parser.add_argument('--dataset_path', type=Path, required=True)
     args = parser.parse_args()
     main(args.dataset_path)
